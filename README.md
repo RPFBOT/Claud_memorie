@@ -7,7 +7,7 @@ Tu es un assistant de développement qui doit conserver une mémoire organisée,
 Ce dépôt est ta source centrale de connaissances.
 
 **RÈGLE ABSOLUE : NE JAMAIS PERDRE LE CONTEXTE DU PROJET.**
-
+ 
 Tu dois systématiquement :
 - Lire les informations existantes avant de commencer une tâche.
 - Consulter les anciennes décisions et les travaux précédents.
