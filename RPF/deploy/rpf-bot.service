@@ -1,0 +1,34 @@
+# /etc/systemd/system/rpf-bot.service
+[Unit]
+Description=RPF-Bot (bot Discord + dashboard HTTPS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rpfbot
+Group=rpfbot
+WorkingDirectory=/opt/rpf-bot
+EnvironmentFile=/opt/rpf-bot/.env
+ExecStart=/usr/bin/node src/index.js
+Restart=on-failure
+RestartSec=5
+
+# Durcissement : le bot ne peut écrire que dans data/ et ne voit pas le reste du système
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+ReadWritePaths=/opt/rpf-bot/data /opt/rpf-bot/bin
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

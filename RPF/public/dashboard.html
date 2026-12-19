@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.discordapp.com https://media.discordapp.net; connect-src 'self' https://rpf-bot.duckdns.org:8443; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPF-Bot Dashboard</title>
+<link rel="icon" type="image/png" href="rpflogo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0e0d12">
+<style>
+  /* RPF-Bot · interface sobre, noir et mauve
+     Échelle d'espacement : 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48
+     Neutres teintés violet-encre, un seul accent mauve, aucun dégradé de teinte */
+  :root {
+    --bg:#0e0d12; --surface:#15141a; --surface2:#1c1b22; --surface3:#25232c;
+    --line:rgba(236,235,241,.08); --line-hi:rgba(236,235,241,.16);
+    --text:#ecebf1; --text2:#a29db2; --muted:#8b869e;
+    --accent:#7b5cdc; --accent-hi:#8a6ee6; --accent-text:#b9a7f3; --accent-soft:rgba(123,92,220,.14);
+    --success:#5bbf94; --danger:#e5627f;
+    /* noms utilisés par le JS */
+    --border:var(--line); --panel:var(--surface); --panel2:var(--surface2); --blaze1:var(--accent); --blaze2:var(--accent); --blaze3:var(--accent-text);
+    --r-card:12px; --r-ctl:8px;
+    --ease:cubic-bezier(.16,1,.3,1); --t1:150ms; --t2:200ms;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:'IBM Plex Sans',system-ui,sans-serif; font-size:14px; line-height:20px; min-height:100vh; -webkit-font-smoothing:antialiased; }
+  h1,h2,h3 { font-family:inherit; font-weight:500; margin:0; letter-spacing:0; }
+  b { font-weight:500; }
+  ::selection { background:var(--accent); color:#fff; }
+  ::-webkit-scrollbar { width:12px; height:12px; } ::-webkit-scrollbar-thumb { background:var(--surface3); border-radius:8px; border:3px solid var(--bg); } ::-webkit-scrollbar-track { background:transparent; }
+
+  /* barre du haut */
+  header { position:sticky; top:0; z-index:30; height:56px; padding:0 24px; display:flex; gap:8px; align-items:center; background:var(--bg); border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:12px; margin-right:auto; }
+  .brand-mark { position:relative; width:28px; height:28px; border-radius:8px; background:var(--accent); overflow:hidden; flex:none; }
+  .brand-mark::after { content:"R"; position:absolute; inset:0; display:grid; place-items:center; font-size:15px; font-weight:600; color:#fff; }
+  .brand-mark img { position:relative; z-index:1; width:100%; height:100%; object-fit:cover; display:block; background:var(--surface); }
+  .brand span { font-size:16px; font-weight:600; }
+
+  /* champs et boutons : hauteur 36, rayon 8 */
+  input, select, button, textarea { font-family:inherit; font-size:13px; line-height:20px; color:var(--text); background:var(--bg); border:1px solid var(--line-hi); border-radius:var(--r-ctl); padding:7px 12px; min-height:36px; transition:border-color var(--t1) var(--ease),background-color var(--t1) var(--ease),color var(--t1) var(--ease); }
+  input::placeholder, textarea::placeholder { color:var(--muted); }
+  input:hover, select:hover, textarea:hover { border-color:rgba(236,235,241,.26); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, .tab:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
+  input:focus, select:focus, textarea:focus { border-color:var(--accent); }
+  select { cursor:pointer; } select option { background:var(--surface); }
+  textarea { resize:vertical; padding:8px 12px; }
+  input[type=checkbox] { min-height:0; accent-color:var(--accent); }
+  input[type=color] { padding:4px; cursor:pointer; width:48px; }
+  button { cursor:pointer; font-weight:500; background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:hover { background:var(--accent-hi); border-color:var(--accent-hi); }
+  button:active { transform:scale(.98); }
+  button.secondary { background:var(--surface2); border-color:var(--line-hi); color:var(--text); }
+  button.secondary:hover { background:var(--surface3); border-color:rgba(236,235,241,.26); }
+  button.danger { background:transparent; border-color:rgba(229,98,127,.4); color:var(--danger); }
+  button.danger:hover { background:rgba(229,98,127,.14); border-color:var(--danger); }
+  header button { min-height:32px; padding:4px 12px; }
+
+  main { max-width:1440px; margin:0 auto; padding:32px 32px 80px; }
+  .hidden { display:none !important; }
+  #view-login:not(.hidden), #view-guilds:not(.hidden), #view-guild:not(.hidden) { animation:fadeIn var(--t2) var(--ease) both; }
+  @keyframes fadeIn { from { opacity:0; } }
+
+  /* connexion : scène + aperçu du produit */
+  .center { position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr); align-items:center; min-height:max(560px,calc(100vh - 120px)); padding:64px 64px; text-align:left; border:1px solid var(--line); border-radius:20px; background:var(--surface); }
+  .center::before { content:""; position:absolute; inset:0; z-index:-2; background:url(assets/orbit-4k.webp) 70% center/cover no-repeat; }
+  .center::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,rgba(14,13,18,.92) 0%,rgba(14,13,18,.7) 40%,rgba(14,13,18,0) 80%); }
+  .login-copy { display:flex; flex-direction:column; align-items:flex-start; gap:16px; align-self:center; max-width:480px; }
+  .login-copy .brand-mark { width:40px; height:40px; border-radius:10px; margin-bottom:8px; } .login-copy .brand-mark::after { font-size:20px; }
+  .hero-title { font-size:40px; line-height:44px; font-weight:500; letter-spacing:-.02em; max-width:440px; }
+  .center p { margin:0; color:var(--text2); max-width:400px; font-size:16px; line-height:24px; }
+  #loginBtn { margin-top:8px; min-height:44px; padding:10px 20px; font-size:14px; }
+
+  /* serveurs */
+  #view-guilds h2 { font-size:28px; line-height:32px; letter-spacing:-.01em; }
+  #guildList { display:grid; grid-template-columns:repeat(auto-fill,minmax(264px,1fr)); gap:16px; margin-top:24px; }
+  .guild-card, .info-box, .module-row, .rank-item, .col, .tk-cat, .rr-panel, .setup-card, .setup-cat, .grant-item, .voc-toggle-row { background:var(--surface); border:1px solid var(--line); }
+  .guild-card { display:flex; align-items:center; gap:12px; padding:16px; border-radius:var(--r-card); cursor:pointer; transition:background-color var(--t1) var(--ease),border-color var(--t1) var(--ease); }
+  .guild-card:hover { background:var(--surface2); border-color:var(--line-hi); }
+  .guild-card img { width:40px; height:40px; border-radius:8px; background:var(--surface3); flex:none; }
+  .guild-card .name { font-weight:500; font-size:14px; }
+  .guild-card .sub { font-size:12px; color:var(--muted); }
+
+  /* vue serveur : navigation à gauche, contenu à droite */
+  #view-guild:not(.hidden) { display:grid; grid-template-columns:256px minmax(0,1fr); grid-template-rows:auto auto 1fr; column-gap:32px; align-items:start; }
+  #view-guild > #backBtn { grid-column:1; grid-row:1; justify-self:start; margin-bottom:16px; min-height:32px; padding:4px 12px; }
+  .guild-head { grid-column:1; grid-row:2; display:flex; align-items:center; gap:12px; width:100%; margin:0 0 16px !important; padding:12px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); }
+  .guild-head img { width:40px; height:40px; border-radius:8px; flex:none; }
+  .guild-head h2 { font-size:14px; line-height:20px; font-weight:500; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .tabs { grid-column:1; grid-row:3; position:sticky; top:72px; display:flex; flex-direction:column; gap:2px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); max-height:calc(100vh - 88px); overflow-y:auto; }
+  .tab-group { padding:0 12px; margin-top:16px; margin-bottom:4px; font-size:12px; line-height:16px; color:var(--muted); font-weight:500; }
+  .tab-group:first-child { margin-top:8px; }
+  .tab { position:relative; height:32px; line-height:32px; padding:0 12px 0 28px; border-radius:6px; cursor:pointer; user-select:none; color:var(--text2); font-size:13px; transition:background-color var(--t1) var(--ease),color var(--t1) var(--ease); }
+  .tab:hover { background:var(--surface2); color:var(--text); }
+  .tab.active { background:var(--surface3); color:var(--text); box-shadow:inset 0 0 0 1px var(--line); }
+  .tab.active::before { content:""; position:absolute; left:12px; top:50%; width:6px; height:6px; margin-top:-3px; border-radius:50%; background:var(--accent-text); }
+  [id^="tab-"] { grid-column:2; grid-row:1 / span 3; min-width:0; }
+  [id^="tab-"]:not(.hidden) { animation:fadeIn var(--t2) var(--ease) both; }
+
+  .info-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; }
+  .info-box { padding:20px; border-radius:var(--r-card); }
+  .info-box .num { font-size:32px; line-height:36px; font-weight:500; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .info-box .lbl { font-size:13px; color:var(--text2); margin-top:4px; }
+
+  .section-title { font-size:16px; line-height:24px; font-weight:500; margin:32px 0 12px; }
+  .section-title:first-child { margin-top:0; }
+
+  .module-row { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; margin-bottom:8px; border-radius:var(--r-ctl); transition:background-color var(--t1) var(--ease); }
+  .module-row:hover { background:var(--surface2); }
+
+  .switch { position:relative; display:inline-block; width:40px; height:24px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; min-height:0; }
+  .slider { position:absolute; inset:0; background:var(--surface3); border:1px solid var(--line-hi); border-radius:12px; cursor:pointer; transition:background-color var(--t2) var(--ease); }
+  .slider:before { content:""; position:absolute; width:16px; height:16px; left:3px; top:3px; background:var(--text2); border-radius:50%; transition:transform var(--t2) var(--ease),background-color var(--t2) var(--ease); }
+  input:checked + .slider { background:var(--accent); border-color:var(--accent); }
+  input:checked + .slider:before { transform:translateX(16px); background:#fff; }
+
+  .perm-row { display:flex; gap:8px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  .grant-list { margin-top:16px; }
+  .grant-item { display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:var(--r-ctl); margin-bottom:8px; font-size:13px; }
+  .grant-item button { margin-left:auto; min-height:28px; padding:2px 8px; font-size:12px; background:transparent; border-color:rgba(229,98,127,.4); color:var(--danger); }
+  .grant-item button:hover { background:rgba(229,98,127,.14); }
+
+  #splitMain { display:flex; gap:16px; align-items:flex-start; }
+  .col { border-radius:var(--r-card); padding:16px; min-width:220px; }
+  #members { width:272px; } #channels { display:flex; gap:16px; flex-wrap:wrap; flex:1; }
+  .col h3 { margin:0 0 12px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; font-weight:500; }
+  .member { display:flex; align-items:center; gap:8px; height:32px; padding:0 8px; border-radius:6px; cursor:grab; font-size:13px; margin-bottom:4px; transition:background-color var(--t1) var(--ease); }
+  .member:hover { background:var(--surface2); } .member:active { cursor:grabbing; }
+  .member.selected { background:var(--accent-soft); box-shadow:inset 0 0 0 1px rgba(123,92,220,.5); }
+  .member img { width:20px; height:20px; border-radius:50%; }
+  #memberSearch { width:100%; margin-bottom:12px; }
+  .channel { width:232px; min-height:112px; }
+  .channel.dragover { outline:2px dashed var(--accent); outline-offset:4px; background:var(--accent-soft); }
+  .assigned .member button { min-height:24px; padding:0 8px; font-size:12px; margin-left:auto; background:transparent; border-color:rgba(229,98,127,.4); color:var(--danger); }
+
+  .rank-list { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
+  .rank-item { display:flex; align-items:center; gap:12px; padding:8px 16px; border-radius:var(--r-ctl); }
+  .rank-item .pos { width:24px; font-family:'IBM Plex Mono',monospace; font-size:12px; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .rank-item:nth-child(1) .pos { color:var(--text); }
+  .rank-item img { width:32px; height:32px; border-radius:50%; }
+  .rank-item .name { font-weight:500; font-size:13px; flex:1; }
+  .rank-item .lvl { font-size:12px; color:var(--accent-text); font-weight:500; font-variant-numeric:tabular-nums; }
+  .rank-item .xp { font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; min-width:72px; text-align:right; }
+
+  .tk-cat { border-radius:var(--r-ctl); padding:16px; margin-bottom:12px; }
+  .tk-cat textarea { width:100%; margin-top:4px; }
+  .tk-cat-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+  .tk-field { display:flex; flex-direction:column; gap:4px; flex:1; min-width:176px; }
+  .tk-field label, .tk-check { color:var(--text2); font-size:12px; }
+  .tk-check { display:flex; align-items:center; gap:8px; }
+  .tk-hint { color:var(--muted); font-size:12px; line-height:16px; margin:8px 0 16px; }
+  .tk-embed { background:var(--bg); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:6px; padding:12px 16px; margin:12px 0 8px; max-width:544px; }
+  .tk-embed-title { font-weight:500; margin-bottom:4px; }
+  .tk-embed-desc { white-space:pre-wrap; color:var(--text2); font-size:13px; }
+  .tk-embed-footer { color:var(--muted); font-size:12px; margin-top:8px; }
+  .tk-select { background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); padding:8px 12px; max-width:544px; color:var(--muted); font-size:13px; }
+  .tk-chip { display:inline-block; background:var(--surface3); color:var(--text); border:1px solid var(--line-hi); border-radius:6px; padding:4px 12px; margin:0 8px 8px 0; font-size:13px; }
+  .tk-status-row { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+
+  #vocToggleList { display:grid; grid-template-columns:repeat(auto-fill,minmax(216px,1fr)); gap:8px; }
+  .voc-toggle-row { display:flex; align-items:center; justify-content:space-between; gap:8px; border-radius:var(--r-ctl); padding:8px 12px; font-size:13px; }
+  #status { font-size:13px; margin-top:24px; min-height:20px; }
+
+  .rr-panel { border-radius:var(--r-card); padding:16px; margin-bottom:16px; }
+  .rr-panel-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .rr-panel-head .title { font-weight:500; } .rr-panel-head .meta { font-size:12px; color:var(--muted); }
+  .rr-option { display:flex; align-items:center; gap:8px; padding:4px 12px; min-height:36px; background:var(--surface2); border-radius:6px; margin-bottom:4px; font-size:13px; }
+  .rr-option button { margin-left:auto; min-height:24px; padding:0 8px; background:transparent; border-color:rgba(229,98,127,.4); color:var(--danger); font-size:12px; }
+  .rr-add-row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .rr-add-row input, .rr-add-row select { flex:1; min-width:104px; }
+
+  .setup-card { border-radius:var(--r-card); padding:20px; margin-bottom:16px; }
+  .setup-card h3 { font-size:16px; line-height:24px; margin:0 0 4px; }
+  .setup-card p { margin:0 0 12px; color:var(--text2); font-size:13px; }
+  .setup-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(248px,1fr)); gap:16px; margin-bottom:20px; }
+  .setup-cat { border-radius:var(--r-ctl); padding:16px; margin-bottom:12px; }
+  .setup-cat-head { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  .setup-cat-head input { flex:1; font-weight:500; }
+  .chan-row, .role-row { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; align-items:center; }
+  .chan-row input { flex:2; min-width:120px; } .chan-row select { flex:1; min-width:96px; }
+  .role-row input[type="text"] { flex:2; min-width:120px; } .role-row input[type="color"] { flex:none; height:36px; } .role-row select { flex:1; min-width:96px; }
+  .setup-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:20px; }
+
+  @media (max-width:960px) {
+    .center { grid-template-columns:1fr; padding:48px 24px; min-height:480px; }
+    .center::after { background:rgba(14,13,18,.82); }
+    header { padding:0 16px; } main { padding:24px 16px 64px; }
+    #view-guild:not(.hidden) { display:block; }
+    .tabs { position:static; flex-direction:row; overflow-x:auto; max-height:none; margin-bottom:24px; scrollbar-width:none; }
+    .tab-group { display:none; } .tab { white-space:nowrap; padding-left:12px; flex:none; } .tab.active::before { display:none; }
+    #splitMain { flex-direction:column; } #members { width:100%; }
+  }
+  @media (max-width:480px) { .hero-title { font-size:32px; line-height:36px; } }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+  .skip{position:absolute;left:8px;top:-48px;z-index:100;background:var(--surface3);color:var(--text);padding:8px 12px;border-radius:8px;transition:transform var(--t1) var(--ease)}
+  .skip:focus{transform:translateY(56px)}
+  :focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+
+  /* ── Page Infos ── */
+  .ov-head { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  .ov-head h2 { font-size:20px; line-height:28px; }
+  .ov-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .seg { display:inline-flex; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-ctl); padding:2px; }
+  .seg button { background:transparent; border:0; color:var(--text2); padding:4px 12px; border-radius:6px; cursor:pointer; line-height:20px; transition:background-color var(--t1) var(--ease),color var(--t1) var(--ease); }
+  .seg button:hover { color:var(--text); }
+  .seg button[aria-pressed="true"] { background:var(--surface3); color:var(--text); }
+  .ov-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:16px; align-items:start; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:16px; min-width:0; }
+  .panel h3 { font-size:13px; line-height:20px; font-weight:500; color:var(--text2); margin:0 0 12px; display:flex; justify-content:space-between; gap:8px; }
+  .panel h3 span { color:var(--muted); font-weight:400; }
+  .s2 { grid-column:span 2; } .s3 { grid-column:span 3; } .s4 { grid-column:span 4; } .s6 { grid-column:span 6; } .s8 { grid-column:span 8; } .s12 { grid-column:span 12; }
+  .kpi .num { font-size:28px; line-height:32px; font-weight:500; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .kpi .lbl { font-size:12px; color:var(--text2); margin-top:4px; }
+  .kpi .sub { font-size:12px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .up { color:var(--success); } .down { color:var(--danger); }
+  .chart { width:100%; height:auto; display:block; }
+  .chart .grid { stroke:var(--line); stroke-width:1; }
+  .chart .axis { fill:var(--muted); font-size:11px; font-family:'IBM Plex Mono',monospace; }
+  .chart .ln { fill:none; stroke:var(--accent-text); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .chart .ln2 { fill:none; stroke:var(--muted); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .chart .area { fill:var(--accent-soft); }
+  .chart .bar { fill:var(--surface3); } .chart .bar.hi { fill:var(--accent); }
+  .chart .bar2 { fill:var(--muted); opacity:.6; }
+  .chart .hit { fill:transparent; }
+  .chart .hit:hover { fill:var(--line); }
+  .legend { display:flex; gap:16px; font-size:12px; color:var(--text2); margin-top:8px; }
+  .legend i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .hb { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; font-size:13px; margin-bottom:12px; }
+  .hb:last-child { margin-bottom:0; }
+  .hb .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hb .ct { color:var(--text2); font-variant-numeric:tabular-nums; }
+  .hb .tr { grid-column:1 / -1; height:4px; background:var(--surface3); border-radius:2px; overflow:hidden; }
+  .hb .tr b { display:block; height:100%; background:var(--accent); border-radius:2px; }
+  .podium { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; align-items:end; margin-bottom:16px; }
+  .podium .pl { text-align:center; min-width:0; }
+  .podium img, .podium .av { width:40px; height:40px; border-radius:50%; background:var(--surface3); display:block; margin:0 auto 4px; object-fit:cover; }
+  .podium .pn { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .podium .pv { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .podium .blk { margin-top:8px; background:var(--surface3); border-radius:8px 8px 0 0; display:flex; align-items:flex-start; justify-content:center; padding-top:4px; font-weight:500; color:var(--text2); }
+  .podium .p1 .blk { height:56px; background:var(--accent); color:#fff; } .podium .p2 .blk { height:40px; } .podium .p3 .blk { height:28px; }
+  .lst { font-size:13px; } .lst .r { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); }
+  .lst .r:first-child { border-top:0; } .lst .r span:last-child { color:var(--text2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .kv { display:grid; grid-template-columns:1fr auto; gap:8px 16px; font-size:13px; }
+  .kv dt { color:var(--text2); } .kv dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+  .empty { color:var(--muted); font-size:12px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:10px; background:var(--surface3); color:var(--text2); }
+  .chip.off { opacity:.5; text-decoration:line-through; }
+  @media (max-width:1100px) { .s3, .s4 { grid-column:span 6; } .s8 { grid-column:span 12; } .s2 { grid-column:span 4; } }
+  @media (max-width:700px) { .s2, .s3, .s4, .s6, .s8 { grid-column:span 12; } .kpi.s2, .kpi.s3 { grid-column:span 6; } }
+</style>
+</head>
+<body>
+<div class="bg-orb o1"></div><div class="bg-orb o2"></div><div class="bg-fade"></div><div class="bg-grain"></div></div>
+<header>
+  <div class="brand">
+    <span class="brand-mark"><img src="rpflogo.png" alt=""></span>
+    <span>RPF-Bot</span>
+  </div>
+  <button id="inviteBtn" class="secondary hidden">Inviter le bot</button>
+  <button id="logoutBtn" class="secondary hidden">Déconnexion</button>
+</header>
+
+<a class="skip" href="#main">Aller au contenu</a>
+<main id="main" tabindex="-1">
+  <div id="view-login" class="center">
+    <div class="login-copy">
+      <span class="brand-mark"><img src="rpflogo.png" alt="RPF-Bot"></span>
+      <h1 class="hero-title">Configure RPF-Bot sur tes serveurs</h1>
+      <p>Modules, tickets, rôles réaction, classement XP et calendrier au même endroit. Connecte-toi avec Discord pour commencer.</p>
+      <button id="loginBtn">Se connecter avec Discord</button>
+    </div>
+    </div>
+
+  <div id="view-guilds" class="hidden">
+    <h2>Tes serveurs</h2>
+    <div id="guildList"></div>
+  </div>
+
+  <div id="view-guild" class="hidden">
+    <button class="secondary" id="backBtn">← Retour</button>
+    <div class="guild-head" style="margin-top:14px">
+      <img id="ghIcon" src="">
+      <h2 id="ghName"></h2>
+    </div>
+    <div class="tabs">
+      <div class="tab-group">Serveur</div>
+      <div class="tab active" data-tab="infos">Infos</div>
+      <div class="tab" data-tab="modules">Modules</div>
+      <div class="tab" data-tab="setup">Setup</div>
+      <div class="tab" data-tab="perms">Permissions</div>
+      <div class="tab-group">Membres</div>
+      <div class="tab" data-tab="welcome">Bienvenue</div>
+      <div class="tab" data-tab="stats">Classement XP</div>
+      <div class="tab" data-tab="rr">Rôles réaction</div>
+      <div class="tab-group">Support</div>
+      <div class="tab" data-tab="modmail">Ticket</div>
+      <div class="tab" data-tab="tickets">Panel tickets</div>
+      <div class="tab" data-tab="logs">Logs</div>
+      <div class="tab-group">Organisation</div>
+      <div class="tab" data-tab="split">Split</div>
+      <div class="tab" data-tab="calendar">Calendrier</div>
+      <div class="tab" data-tab="streams">Alertes stream</div>
+    </div>
+
+    <div id="tab-infos">
+      <div class="ov-head">
+        <h2>Infos</h2>
+        <div class="ov-tools">
+          <div class="seg" role="group" aria-label="Période">
+            <button data-days="1" aria-pressed="false">24 h</button><button data-days="7" aria-pressed="true">7 jours</button><button data-days="30" aria-pressed="false">30 jours</button><button data-days="90" aria-pressed="false">90 jours</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="ovLive" checked> Actualisation en direct</label>
+          <span id="ovUpdated" aria-live="off"></span>
+        </div>
+      </div>
+      <div class="ov-grid" id="ovGrid"><div class="panel s12 empty">Chargement des statistiques…</div></div>
+    </div>
+
+    <div id="tab-stats" class="hidden">
+      <div class="section-title">Classement XP</div>
+      <div class="rank-list" id="rankList"></div>
+    </div>
+
+    <div id="tab-modmail" class="hidden">
+      <div id="modmailInactive" class="hidden">
+        <p style="color:var(--muted)">Les tickets DM ne sont pas encore activés sur ce serveur.</p>
+        <button id="mmActivateBtn">Activer les tickets DM ici</button>
+      </div>
+
+      <div id="modmailActive" class="hidden">
+        <div class="perm-row">
+          <label style="color:var(--muted);font-size:12px">Catégorie des tickets</label>
+          <select id="mmCategorySelect"></select>
+          <label style="color:var(--muted);font-size:12px">Rôle support</label>
+          <select id="mmRoleSelect"><option value="">Aucun</option></select>
+          <button id="mmSaveBtn">Sauvegarder</button>
+          <button id="mmDeactivateBtn" class="danger">Désactiver ici</button>
+        </div>
+
+        <div class="section-title">Réponses prédéfinies (!p &lt;nom&gt;)</div>
+        <div class="perm-row">
+          <input id="mmPresetName" maxlength="60" placeholder="Nom (ex: bienvenue)" style="width:160px">
+          <input id="mmPresetText" placeholder="Texte de la réponse" style="flex:1;min-width:220px">
+          <button id="mmAddPresetBtn">Ajouter</button>
+        </div>
+        <div class="grant-list" id="mmPresetList"></div>
+      </div>
+    </div>
+
+    <div id="tab-logs" class="hidden">
+      <div class="section-title">Salon de logs général</div>
+      <div class="perm-row">
+        <select id="logsChannelSelect"><option value="">Aucun</option></select>
+        <button id="logsSaveBtn">Sauvegarder</button>
+      </div>
+      <div id="logsEventList" class="module-list" style="margin-top:10px"></div>
+
+      <div class="section-title">Logs des tickets (fermetures)</div>
+      <div class="perm-row">
+        <select id="ticketsLogChannelSelect"><option value="">Aucun</option></select>
+        <button id="ticketsLogSaveBtn">Sauvegarder</button>
+      </div>
+    </div>
+
+    <div id="tab-welcome" class="hidden">
+      <div class="section-title">Message d'arrivée</div>
+      <div class="perm-row">
+        <label style="color:var(--muted);font-size:12px">Salon</label>
+        <select id="wcChannelSelect"><option value="">Aucun</option></select>
+        <label style="color:var(--muted);font-size:12px">Rôle auto</label>
+        <select id="wcAutoroleSelect"><option value="">Aucun</option></select>
+      </div>
+      <textarea id="wcMessage" rows="3" placeholder="Bienvenue {user} sur {server} ! Tu es le {count}e membre." style="width:100%;margin-top:8px"></textarea>
+      <p style="color:var(--muted);font-size:11px;margin:4px 0 16px">Variables : {user} {username} {server} {count}</p>
+
+      <div class="section-title">Message privé (DM) à l'arrivée</div>
+      <textarea id="wcDmMessage" rows="2" placeholder="Bienvenue chez nous {user} !" style="width:100%"></textarea>
+      <p style="color:var(--muted);font-size:11px;margin:4px 0 16px">Variables : {user} {server} — laisse vide pour ne rien envoyer</p>
+
+      <div class="section-title">Message de départ</div>
+      <div class="perm-row">
+        <label style="color:var(--muted);font-size:12px">Salon</label>
+        <select id="wcLeaveChannelSelect"><option value="">Aucun</option></select>
+      </div>
+      <textarea id="wcLeaveMessage" rows="2" placeholder="{user} a quitté {server}." style="width:100%;margin-top:8px"></textarea>
+      <p style="color:var(--muted);font-size:11px;margin:4px 0 16px">Variables : {user} {server}</p>
+
+      <button id="wcSaveBtn">Sauvegarder</button>
+    </div>
+
+    <div id="tab-modules" class="hidden"><div id="moduleList"></div></div>
+
+    <div id="tab-tickets" class="hidden">
+      <div class="tk-status-row">
+        <label class="switch"><input type="checkbox" id="tkToggle"><span class="slider"></span></label>
+        <span id="tkPanelStatus" class="tk-hint" style="margin:0"></span>
+      </div>
+
+      <div class="section-title">Panel</div>
+      <div class="perm-row">
+        <div class="tk-field"><label>Salon où afficher le panel</label><select id="tkPanelChannel"></select></div>
+        <div class="tk-field"><label>Affichage des options</label>
+          <select id="tkMode"><option value="menu">Menu déroulant</option><option value="buttons">Boutons</option></select></div>
+        <div class="tk-field" style="flex:none;min-width:70px"><label>Couleur</label><input type="color" id="tkColor" value="#7b5cdc" style="height:38px;padding:2px"></div>
+      </div>
+      <input id="tkTitle" placeholder="Titre du message" maxlength="256" style="width:100%;margin-bottom:8px">
+      <textarea id="tkDescription" rows="4" placeholder="Texte du message" maxlength="4000" style="width:100%"></textarea>
+      <div class="perm-row" style="margin-top:8px">
+        <input id="tkFooter" placeholder="Pied de page (optionnel)" maxlength="2048" style="flex:1;min-width:200px">
+        <input id="tkPlaceholder" placeholder="Texte du menu déroulant" maxlength="150" style="flex:1;min-width:200px">
+      </div>
+      <div class="tk-hint">Aperçu (approximatif, Discord a le dernier mot) :</div>
+      <div id="tkPreview"></div>
+
+      <div class="section-title">Options proposées</div>
+      <div class="tk-hint">Chaque option crée un ticket. Un rôle ou une catégorie Discord choisi ici remplace la valeur par défaut des réglages.</div>
+      <div id="tkCatList"></div>
+      <button class="secondary" id="tkAddCat">Ajouter une option</button>
+
+      <div class="section-title">Réglages des tickets</div>
+      <div class="perm-row">
+        <div class="tk-field"><label>Rôle support par défaut</label><select id="tkSupportRole"></select></div>
+        <div class="tk-field"><label>Catégorie Discord où créer les tickets</label><select id="tkParent"></select></div>
+        <div class="tk-field"><label>Salon de logs (ouverture / fermeture)</label><select id="tkLogChannel"></select></div>
+      </div>
+      <div class="perm-row">
+        <div class="tk-field" style="flex:none;min-width:150px"><label>Tickets ouverts max / membre</label><input type="number" id="tkMaxOpen" min="1" max="10" value="1"></div>
+        <label class="tk-check"><input type="checkbox" id="tkClaim"> Bouton « Prendre en charge »</label>
+        <label class="tk-check"><input type="checkbox" id="tkTranscript"> Transcript dans les logs</label>
+        <label class="tk-check"><input type="checkbox" id="tkPing"> Mentionner le rôle support</label>
+      </div>
+      <textarea id="tkWelcome" rows="3" placeholder="Message d'accueil dans chaque ticket" maxlength="1500" style="width:100%"></textarea>
+      <div class="tk-hint">Variables : {user} {username} {category} {id} {server}</div>
+
+      <div class="setup-actions">
+        <button id="tkSaveBtn" class="secondary">Sauvegarder</button>
+        <button id="tkPublishBtn">Sauvegarder et publier le panel</button>
+      </div>
+    </div>
+
+    <div id="tab-perms" class="hidden">
+      <section class="panel" id="accessBox" style="margin-bottom:20px">
+        <h3>Accès au panel par rôle</h3>
+        <p class="muted" style="margin:6px 0 12px">Les administrateurs et les membres avec « Gérer le serveur » ont toujours accès. Coche les rôles qui peuvent aussi voir le panel. Ils n'accèdent ni aux permissions ni au Setup.</p>
+        <div id="accessRoles" class="grant-list"></div>
+        <button id="accessSave" type="button">Enregistrer l'accès</button>
+      </section>
+      <div class="perm-row">
+        <select id="cmdSelect"></select>
+        <select id="targetType"><option value="user">Membre</option><option value="role">Rôle</option></select>
+        <select id="targetSelect"></select>
+        <button id="grantBtn">Autoriser</button>
+      </div>
+      <div class="grant-list" id="grantList"></div>
+    </div>
+
+    <div id="tab-streams" class="hidden">
+      <div class="section-title">Réglages par défaut</div>
+      <div class="perm-row">
+        <select id="stDefChannel" aria-label="Salon par défaut"><option value="">Aucun salon</option></select>
+        <select id="stDefRole" aria-label="Rôle par défaut"></select>
+        <button id="stDefSaveBtn">Sauvegarder</button>
+      </div>
+      <div id="stProviderNote" style="color:var(--muted);font-size:12px"></div>
+
+      <div class="section-title">Ajouter une chaîne</div>
+      <div class="perm-row">
+        <select id="stPlatform" aria-label="Plateforme"><option value="youtube">YouTube</option><option value="twitch">Twitch</option><option value="kick">Kick</option></select>
+        <input id="stInput" maxlength="200" placeholder="Nom, @pseudo ou lien de la chaîne" style="flex:1;min-width:200px">
+      </div>
+      <div class="perm-row">
+        <select id="stChannel" aria-label="Salon des alertes"><option value="">Salon par défaut</option></select>
+        <select id="stRole" aria-label="Rôle à mentionner"></select>
+        <label style="font-size:12px;color:var(--text2)"><input type="checkbox" id="stLive" checked> Débuts de direct</label>
+        <label style="font-size:12px;color:var(--text2)"><input type="checkbox" id="stVideo" checked> Nouvelles vidéos (YouTube)</label>
+      </div>
+      <div class="perm-row">
+        <input id="stMessage" maxlength="500" placeholder="Message perso (optionnel) : {role} {streamer} {platform} {title} {game} {url}" style="flex:1;min-width:260px">
+        <button id="stAddBtn">Ajouter</button>
+      </div>
+
+      <div class="section-title">Chaînes suivies</div>
+      <div id="stList"></div>
+    </div>
+
+    <div id="tab-calendar" class="hidden">
+      <div class="section-title">Salons</div>
+      <div class="perm-row">
+        <label style="color:var(--muted);font-size:12px">Affichage calendrier</label>
+        <select id="calCalendarChannelSelect"><option value="">Aucun</option></select>
+        <label style="color:var(--muted);font-size:12px">Alertes (anniv + événements)</label>
+        <select id="calAlertChannelSelect"><option value="">Aucun</option></select>
+        <button id="calSaveChannelsBtn">Sauvegarder</button>
+      </div>
+
+      <div class="section-title">Anniversaires</div>
+      <div class="perm-row">
+        <select id="calBdayMemberSelect"></select>
+        <input id="calBdayDate" maxlength="5" placeholder="JJ/MM" style="width:90px">
+        <input id="calBdayMessage" maxlength="500" placeholder="Message personnalisé (optionnel)" style="flex:1;min-width:180px">
+        <button id="calBdayAddBtn">Ajouter</button>
+      </div>
+      <div id="calBdayList" style="margin-top:10px"></div>
+
+      <div class="section-title">Événements</div>
+      <div class="perm-row">
+        <input id="calEvDesc" maxlength="200" placeholder="Description" style="flex:1;min-width:140px">
+        <input id="calEvDate" maxlength="10" placeholder="JJ/MM/AAAA" style="width:110px">
+        <input id="calEvStart" maxlength="5" placeholder="Début HH:MM" style="width:100px">
+        <input id="calEvEnd" maxlength="5" placeholder="Fin HH:MM" style="width:100px">
+      </div>
+      <div class="perm-row">
+        <select id="calEvUsersSelect" multiple style="min-height:60px;flex:1"></select>
+        <select id="calEvRolesSelect" multiple style="min-height:60px;flex:1"></select>
+      </div>
+      <div class="perm-row">
+        <input id="calEvMessage" maxlength="500" placeholder="Message personnalisé (optionnel)" style="flex:1;min-width:180px">
+        <input id="calEvReminder" maxlength="20" placeholder="Rappel (ex: 1j, 3h, 30m)" style="width:150px">
+        <button id="calEvAddBtn">Ajouter l'événement</button>
+      </div>
+      <div id="calEvList" style="margin-top:10px"></div>
+    </div>
+
+    <div id="tab-setup" class="hidden">
+      <div id="setupStatus" style="margin-bottom:14px"></div>
+      <div id="setupPicker"></div>
+      <div id="setupEditor" class="hidden"></div>
+    </div>
+
+    <div id="tab-rr" class="hidden">
+      <div class="section-title">Créer un panel</div>
+      <div class="perm-row">
+        <select id="rrChannelSelect"></select>
+        <input id="rrTitle" maxlength="100" placeholder="Titre du panel" style="width:200px">
+        <button id="rrCreateBtn">Créer</button>
+      </div>
+      <textarea id="rrDescription" rows="2" placeholder="Description (optionnel)" style="width:100%;margin-top:8px"></textarea>
+
+      <div class="section-title">Panels existants</div>
+      <div id="rrPanelList"></div>
+    </div>
+
+    <div id="tab-split" class="hidden">
+      <div class="perm-row">
+        <select id="presetSelect"></select>
+        <input id="presetName" maxlength="60" placeholder="Nom du preset" style="width:140px">
+        <button id="saveBtn">Sauvegarder</button>
+        <button id="activeBtn" class="secondary">Définir actif</button>
+        <button id="deletePresetBtn" class="danger">Supprimer</button>
+      </div>
+      <div class="perm-row">
+        <button id="runSplitBtn">Lancer le split</button>
+        <select id="destChannelSelect"></select>
+        <button id="regroupBtn" class="secondary">Regrouper tout le monde</button>
+      </div>
+
+      <div class="section-title">Vocaux du serveur — inclus dans ce preset</div>
+      <div id="vocToggleList" class="module-list" style="margin-bottom:18px"></div>
+
+      <div id="splitMain">
+        <div class="col" id="members">
+          <h3>Membres <span id="memberCount"></span></h3>
+          <input id="memberSearch" placeholder="Rechercher un membre">
+          <div id="memberList"></div>
+        </div>
+        <div id="channels"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+
+<script src="app.js" defer></script>
+
+</body>
+</html>
