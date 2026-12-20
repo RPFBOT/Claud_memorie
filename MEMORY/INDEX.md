@@ -1,5 +1,5 @@
 # INDEX CENTRAL
-Mis à jour : 2026-12-19. Code du projet : dossier `RPF/` à la racine du dépôt (sans .env ni data/).
+Mis à jour : 2026-12-20. Code du projet : dossier `RPF/` à la racine du dépôt (sans .env ni data/).
 
 | Document | Catégorie | Date | Résumé | Mots-clés |
 |---|---|---|---|---|
@@ -17,4 +17,5 @@ Mis à jour : 2026-12-19. Code du projet : dossier `RPF/` à la racine du dépô
 | CONFIGURATION/dependencies.md | CONFIGURATION | 2026-12-18 | Dépendances | npm |
 | HISTORY/session_log.md | HISTORY | 2026-12-19 | Journal des sessions | journal |
 | HISTORY/changelog.md | HISTORY | 2026-12-19 | Liste des changements | changelog |
+| KNOWLEDGE/backup_system.md | KNOWLEDGE | 2026-12-20 | Système de backup du dépôt (BACKUPS/, tools/) | backup, restauration |
 | KNOWLEDGE/*.md | KNOWLEDGE | 2026-12-18 | Conventions, méthode de test, notes | conventions, tests |

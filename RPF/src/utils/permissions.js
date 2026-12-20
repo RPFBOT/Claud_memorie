@@ -6,7 +6,9 @@ const { writeJsonAtomic } = require('./atomic');
 const FILE_PATH = path.join(__dirname, '../../data/permissions.json');
 const GUILDS_PATH = path.join(__dirname, '../../data/guilds.json');
 const SNOWFLAKE = /^\d{5,25}$/;
-const SAFE_NAME = /^[a-z0-9_-]{1,32}$/;
+// « cmd », « cmd sous-commande » ou « cmd groupe sous-commande »
+const SAFE_NAME = /^[a-z0-9_-]{1,32}( [a-z0-9_-]{1,32}){0,2}$/;
+const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
 
 // Format : { [guildId]: { [commande]: { users: [], roles: [] } } }
 // Ancien format (partagé entre tous les serveurs) : { [commande]: { users, roles } }.
@@ -34,7 +36,7 @@ function savePermissions(data) {
 }
 function check(guildId, commandName, targetId) {
   if (!SNOWFLAKE.test(String(guildId))) throw new Error('Serveur invalide');
-  if (!SAFE_NAME.test(String(commandName))) throw new Error('Commande invalide');
+  if (!SAFE_NAME.test(String(commandName)) || String(commandName).split(' ').some(p => FORBIDDEN.has(p))) throw new Error('Commande invalide');
   if (targetId !== undefined && !SNOWFLAKE.test(String(targetId))) throw new Error('Identifiant invalide');
 }
 function rule(perms, guildId, commandName) {
@@ -66,15 +68,52 @@ function list(guildId, commandName) {
   return rule(loadPermissions(), guildId, commandName) || { users: [], roles: [] };
 }
 
-// Règle : sans restriction configurée pour la commande sur CE serveur, tout le monde peut l'utiliser.
-// Dès qu'une restriction existe, seuls les utilisateurs/rôles autorisés (ou les administrateurs) le peuvent.
-function hasPermission(interaction, commandName) {
-  const r = rule(loadPermissions(), interaction.guildId, commandName);
-  if (!r || (r.users.length === 0 && r.roles.length === 0)) return true;
-  if (interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)) return true;
-  if (r.users.includes(interaction.user.id)) return true;
-  const memberRoleIds = interaction.member?.roles?.cache?.map(x => x.id) || [];
-  return r.roles.some(roleId => memberRoleIds.includes(roleId));
+// Clés testées pour une interaction, de la plus précise à la plus large :
+// « cmd groupe sous-commande », « cmd groupe » ou « cmd sous-commande », puis « cmd ».
+function keysFor(interaction) {
+  const cmd = interaction.commandName;
+  const opts = interaction.options;
+  let group = null, sub = null;
+  try { group = opts?.getSubcommandGroup?.(false) || null; } catch { group = null; }
+  try { sub = opts?.getSubcommand?.(false) || null; } catch { sub = null; }
+  const keys = [];
+  if (group && sub) keys.push(`${cmd} ${group} ${sub}`);
+  if (group) keys.push(`${cmd} ${group}`);
+  if (!group && sub) keys.push(`${cmd} ${sub}`);
+  keys.push(cmd);
+  return keys;
 }
 
-module.exports = { grant, revoke, list, hasPermission };
+// Première règle non vide trouvée (la plus précise gagne), sinon null.
+function decidingRule(interaction) {
+  const perms = loadPermissions();
+  for (const key of keysFor(interaction)) {
+    if (!SAFE_NAME.test(key)) continue;
+    const r = rule(perms, interaction.guildId, key);
+    if (r && ((r.users || []).length || (r.roles || []).length)) return { key, rule: r };
+  }
+  return null;
+}
+
+function allowedBy(interaction, r) {
+  if (interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)) return true;
+  if ((r.users || []).includes(interaction.user.id)) return true;
+  const memberRoleIds = interaction.member?.roles?.cache?.map(x => x.id) || [];
+  return (r.roles || []).some(roleId => memberRoleIds.includes(roleId));
+}
+
+// Sans restriction configurée sur CE serveur, tout le monde peut utiliser la commande.
+// Dès qu'une restriction existe, seuls les utilisateurs/rôles autorisés (ou les administrateurs) le peuvent.
+function hasPermission(interaction) {
+  const found = decidingRule(interaction);
+  return !found || allowedBy(interaction, found.rule);
+}
+
+// Pour les commandes d'administration : « Gérer le serveur » OU une règle du panel qui autorise ce membre.
+function canManage(interaction) {
+  if (interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild)) return true;
+  const found = decidingRule(interaction);
+  return !!found && allowedBy(interaction, found.rule);
+}
+
+module.exports = { grant, revoke, list, hasPermission, decidingRule, canManage, keysFor };

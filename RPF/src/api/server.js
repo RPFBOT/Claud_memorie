@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { PermissionFlagsBits } = require('discord.js');
 const { getConfig, saveConfig, getUser } = require('../utils/store');
 const permissions = require('../utils/permissions');
+const musicPanel = require('../modules/music/panel');
 const modmail = require('../modules/modmail/store');
 const reactionRoles = require('../modules/reactionRoles/handler');
 const setupBuilder = require('../modules/setup/builder');
@@ -58,6 +59,9 @@ const MODULES = [
   { key: 'calendar',  label: 'Calendrier & anniversaires' },
   { key: 'aiChat',    label: 'Assistant IA (/ia)' },
   { key: 'streams',   label: 'Alertes de stream' },
+  { key: 'antiraid',  label: 'Anti-raid' },
+  { key: 'music',     label: 'Musique' },
+  { key: 'tempvoice', label: 'Vocaux temporaires' },
 ];
 
 function startDashboardApi(client) {
@@ -345,12 +349,22 @@ function startDashboardApi(client) {
   });
 
   // ── Permissions par commande ──────────────────────────────────────────
+  // Commandes et sous-commandes : « cmd », « cmd sous », « cmd groupe sous »
+  const commandEntries = () => {
+    const out = [];
+    for (const c of client.commands.values()) {
+      const j = c.data.toJSON();
+      out.push({ name: j.name, description: j.description });
+      for (const o of j.options || []) {
+        if (o.type === 1) out.push({ name: `${j.name} ${o.name}`, description: o.description });
+        else if (o.type === 2) for (const so of o.options || []) if (so.type === 1) out.push({ name: `${j.name} ${o.name} ${so.name}`, description: so.description });
+      }
+    }
+    return out;
+  };
+  const knownCommand = key => typeof key === 'string' && commandEntries().some(e => e.name === key);
   app.get('/api/guild/:guildId/commands', requireAuth, requireGuildAdmin, (req, res) => {
-    const list = [...client.commands.values()].map(c => ({
-      name: c.data.name,
-      description: c.data.description,
-    }));
-    res.json(list);
+    res.json(commandEntries());
   });
 
   app.get('/api/guild/:guildId/roles', requireAuth, requireGuildAdmin, (req, res) => {
@@ -361,13 +375,13 @@ function startDashboardApi(client) {
   });
 
   app.get('/api/guild/:guildId/permissions/:command', requireAuth, requireGuildAdmin, (req, res) => {
-    if (!client.commands.has(req.params.command)) return res.status(400).json({ error: 'Commande inconnue' });
+    if (!knownCommand(req.params.command)) return res.status(400).json({ error: 'Commande inconnue' });
     res.json(permissions.list(req.guild.id, req.params.command));
   });
 
   app.post('/api/guild/:guildId/permissions/:command/grant', requireAuth, requireGuildAdmin, requireRealAdmin, (req, res) => {
     const { targetId, isRole } = req.body || {};
-    if (!client.commands.has(req.params.command)) return res.status(400).json({ error: 'Commande inconnue' });
+    if (!knownCommand(req.params.command)) return res.status(400).json({ error: 'Commande inconnue' });
     if (!/^\d{5,25}$/.test(String(targetId))) return res.status(400).json({ error: 'targetId invalide' });
     permissions.grant(req.guild.id, req.params.command, String(targetId), !!isRole);
     res.json({ ok: true });
@@ -375,7 +389,7 @@ function startDashboardApi(client) {
 
   app.post('/api/guild/:guildId/permissions/:command/revoke', requireAuth, requireGuildAdmin, requireRealAdmin, (req, res) => {
     const { targetId, isRole } = req.body || {};
-    if (!client.commands.has(req.params.command)) return res.status(400).json({ error: 'Commande inconnue' });
+    if (!knownCommand(req.params.command)) return res.status(400).json({ error: 'Commande inconnue' });
     if (!/^\d{5,25}$/.test(String(targetId))) return res.status(400).json({ error: 'targetId invalide' });
     permissions.revoke(req.guild.id, req.params.command, String(targetId), !!isRole);
     res.json({ ok: true });
@@ -917,6 +931,127 @@ function startDashboardApi(client) {
   const validRole = r => r == null || r === '' || ['none', 'everyone', 'here'].includes(r) || SNOWFLAKE_RE.test(String(r));
   const publicEntry = e => ({ id: e.id, platform: e.platform, name: e.name, url: e.url, channelId: e.channelId, roleId: e.roleId, message: e.message, notifyLive: e.notifyLive, notifyVideo: e.notifyVideo, isLive: e.isLive });
 
+  // ── Anti-raid, musique, vocaux temporaires ──────────────────────────────
+  const antiraidStore = require('../modules/antiraid/store');
+  const antiraidDetector = require('../modules/antiraid/detector');
+  const musicStore = require('../modules/music/store');
+  const musicPlayer = require('../modules/music/player');
+  const tempStore = require('../modules/tempvoice/store');
+
+  const textChannelsOf = g => g.channels.cache.filter(c => c.type === 0 || c.type === 5).map(c => ({ id: c.id, name: c.name }));
+  const rolesOf = g => g.roles.cache.filter(r => r.id !== g.id && !r.managed).map(r => ({ id: r.id, name: r.name }));
+  const idOrNull = v => (v === '' || v === null || v === undefined) ? null : String(v);
+
+  app.get('/api/guild/:guildId/antiraid', requireAuth, requireGuildAdmin, (req, res) => {
+    res.json({ config: antiraidStore.get(req.guild.id), channels: textChannelsOf(req.guild), roles: rolesOf(req.guild), canEdit: !!req.isAdmin });
+  });
+
+  app.post('/api/guild/:guildId/antiraid', requireAuth, requireGuildAdmin, requireRealAdmin, (req, res) => {
+    const b = req.body || {};
+    const patch = {};
+    for (const k of ['enabled']) if (k in b) patch[k] = !!b[k];
+    for (const k of ['joinCount', 'windowSec', 'minAccountAgeDays', 'timeoutMinutes']) {
+      if (k in b) { if (!Number.isFinite(Number(b[k]))) return res.status(400).json({ error: 'Nombre invalide' }); patch[k] = b[k]; }
+    }
+    if ('action' in b) { if (!antiraidStore.ACTIONS.includes(b.action)) return res.status(400).json({ error: 'Réaction inconnue' }); patch.action = b.action; }
+    if ('logChannelId' in b) {
+      const id = idOrNull(b.logChannelId);
+      if (id && (!SNOW.test(id) || !textChannelsOf(req.guild).some(c => c.id === id))) return res.status(400).json({ error: 'Salon invalide' });
+      patch.logChannelId = id;
+    }
+    if ('pingRoleId' in b) {
+      const id = idOrNull(b.pingRoleId);
+      if (id && (!SNOW.test(id) || id === req.guild.id || !req.guild.roles.cache.has(id))) return res.status(400).json({ error: 'Rôle invalide' });
+      patch.pingRoleId = id;
+    }
+    res.json({ ok: true, config: antiraidStore.update(req.guild.id, patch) });
+  });
+
+  app.post('/api/guild/:guildId/antiraid/test', requireAuth, requireGuildAdmin, requireRealAdmin, async (req, res) => {
+    const ok = await antiraidDetector.sendTest(req.guild);
+    res.json({ ok });
+  });
+
+  app.get('/api/guild/:guildId/music', requireAuth, requireGuildAdmin, (req, res) => {
+    const { statusMessageId, ...config } = musicStore.get(req.guild.id);
+    res.json({ config, roles: rolesOf(req.guild), channels: textChannelsOf(req.guild), state: musicPlayer.stateOf(req.guild.id) });
+  });
+
+  app.post('/api/guild/:guildId/music', requireAuth, requireGuildAdmin, (req, res) => {
+    const b = req.body || {};
+    const patch = {};
+    if ('djRoleId' in b) {
+      const id = idOrNull(b.djRoleId);
+      if (id && (!SNOW.test(id) || id === req.guild.id || !req.guild.roles.cache.has(id))) return res.status(400).json({ error: 'Rôle invalide' });
+      patch.djRoleId = id;
+    }
+    for (const k of ['defaultVolume', 'maxQueue', 'leaveEmptyMinutes']) {
+      if (k in b) { if (!Number.isFinite(Number(b[k]))) return res.status(400).json({ error: 'Nombre invalide' }); patch[k] = b[k]; }
+    }
+    if ('announce' in b) patch.announce = !!b.announce;
+    if ('statusChannelId' in b) {
+      const id = idOrNull(b.statusChannelId);
+      const ch = id && SNOW.test(id) ? req.guild.channels.cache.get(id) : null;
+      if (id && (!ch || (ch.type !== 0 && ch.type !== 5))) return res.status(400).json({ error: 'Salon invalide' });
+      patch.statusChannelId = id;
+    }
+    const saved = musicStore.update(req.guild.id, patch);
+    if ('statusChannelId' in patch && saved.statusChannelId) musicPanel.refresh(req.guild, musicPlayer.get(req.guild.id)).catch(() => {});
+    const { statusMessageId, ...config } = saved;
+    res.json({ ok: true, config });
+  });
+
+  app.post('/api/guild/:guildId/music/control', requireAuth, requireGuildAdmin, (req, res) => {
+    const s = musicPlayer.get(req.guild.id);
+    if (!s) return res.status(409).json({ error: 'Rien n\'est en cours de lecture' });
+    switch (req.body?.action) {
+      case 'pause': s.pause(); break;
+      case 'resume': s.resume(); break;
+      case 'skip': s.skip(); break;
+      case 'previous': if (!s.previous()) return res.status(409).json({ error: 'Aucun titre précédent' }); break;
+      case 'stop': s.destroy(); break;
+      default: return res.status(400).json({ error: 'Action inconnue' });
+    }
+    res.json({ ok: true, state: musicPlayer.stateOf(req.guild.id) });
+  });
+
+  app.get('/api/guild/:guildId/tempvoice', requireAuth, requireGuildAdmin, (req, res) => {
+    const g = req.guild;
+    const cfg = tempStore.get(g.id);
+    const active = Object.entries(cfg.temp || {}).map(([id, owner]) => {
+      const ch = g.channels.cache.get(id);
+      return ch ? { id, name: ch.name, owner: g.members.cache.get(owner)?.displayName || owner, members: ch.members?.size ?? 0 } : null;
+    }).filter(Boolean);
+    const { temp, ...config } = cfg;
+    res.json({
+      config,
+      voiceChannels: g.channels.cache.filter(c => c.type === 2).map(c => ({ id: c.id, name: c.name })),
+      categories: g.channels.cache.filter(c => c.type === 4).map(c => ({ id: c.id, name: c.name })),
+      active,
+    });
+  });
+
+  app.post('/api/guild/:guildId/tempvoice', requireAuth, requireGuildAdmin, (req, res) => {
+    const b = req.body || {};
+    const g = req.guild;
+    const patch = {};
+    if ('enabled' in b) patch.enabled = !!b.enabled;
+    if ('hubChannelId' in b) {
+      const id = idOrNull(b.hubChannelId);
+      if (id && (!SNOW.test(id) || g.channels.cache.get(id)?.type !== 2)) return res.status(400).json({ error: 'Salon vocal invalide' });
+      patch.hubChannelId = id;
+    }
+    if ('categoryId' in b) {
+      const id = idOrNull(b.categoryId);
+      if (id && (!SNOW.test(id) || g.channels.cache.get(id)?.type !== 4)) return res.status(400).json({ error: 'Catégorie invalide' });
+      patch.categoryId = id;
+    }
+    if ('nameTemplate' in b) { if (typeof b.nameTemplate !== 'string') return res.status(400).json({ error: 'Nom invalide' }); patch.nameTemplate = b.nameTemplate; }
+    if ('userLimit' in b) { if (!Number.isFinite(Number(b.userLimit))) return res.status(400).json({ error: 'Nombre invalide' }); patch.userLimit = b.userLimit; }
+    const { temp, ...config } = tempStore.update(g.id, patch);
+    res.json({ ok: true, config });
+  });
+
   app.get('/api/guild/:guildId/streams', requireAuth, requireGuildAdmin, (req, res) => {
     const g = streamStore.getGuild(req.guild.id);
     res.json({
@@ -1001,6 +1136,13 @@ function startDashboardApi(client) {
     if (!PERIODS.includes(days)) return res.status(400).json({ error: 'Période invalide (1, 7, 30 ou 90 jours)' });
     try {
       const data = await buildOverview(client, req.guild, days, MODULES);
+      const ar = antiraidStore.get(req.guild.id), mu = musicPlayer.stateOf(req.guild.id), mc = musicStore.get(req.guild.id), tv = tempStore.get(req.guild.id);
+      const dayAgo = Date.now() - 86400000;
+      data.tools = {
+        antiraid: { enabled: !!ar.enabled, action: ar.action, joinCount: ar.joinCount, windowSec: ar.windowSec, incidentsTotal: (ar.incidents || []).length, incidents24h: (ar.incidents || []).filter(i => i.ts >= dayAgo).length },
+        music: { playing: !!mu.current, paused: !!mu.paused, title: mu.current ? mu.current.title : null, queueLength: mu.queueLength, statusChannel: mc.statusChannelId ? (req.guild.channels.cache.get(mc.statusChannelId)?.name || null) : null },
+        tempvoice: { enabled: !!tv.enabled, active: Object.keys(tv.temp || {}).filter(id => req.guild.channels.cache.has(id)).length },
+      };
       data.reportChannels = req.guild.channels.cache.filter(c => c.type === TEXT_CHANNEL_TYPE).map(c => ({ id: c.id, name: c.name }));
       res.json(data);
     } catch (err) { console.error('[Dashboard API] overview :', err); res.status(500).json({ error: 'Impossible de calculer les statistiques' }); }

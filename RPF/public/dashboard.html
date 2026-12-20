@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.discordapp.com https://media.discordapp.net; connect-src 'self' https://rpf-bot.duckdns.org:8443; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.discordapp.com https://media.discordapp.net; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -110,6 +110,27 @@
   .section-title { font-size:16px; line-height:24px; font-weight:500; margin:32px 0 12px; }
   .section-title:first-child { margin-top:0; }
 
+  .mod-bar { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+  .mod-count { font-size:20px; font-weight:500; letter-spacing:-.01em; }
+  .mod-sub { color:var(--muted); font-size:13px; margin-top:4px; }
+  .mod-bar input { width:240px; max-width:100%; }
+  .mod-group { margin-bottom:28px; }
+  .mod-group > h3 { display:flex; justify-content:space-between; align-items:baseline; margin:0 0 12px; font-size:13px; font-weight:500; color:var(--text2); }
+  .mod-group > h3 span { color:var(--muted); font-weight:400; font-variant-numeric:tabular-nums; }
+  .mod-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+  .mod-card { display:flex; flex-direction:column; gap:12px; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); transition:background-color var(--t1) var(--ease),border-color var(--t1) var(--ease); }
+  .mod-card:hover { background:var(--surface2); border-color:var(--line-hi); }
+  .mod-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .mod-name { font-size:14px; font-weight:500; }
+  .mod-desc { color:var(--muted); font-size:13px; line-height:20px; margin-top:4px; }
+  .mod-foot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:auto; min-height:28px; }
+  .mod-state { display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text2); }
+  .mod-state i { width:6px; height:6px; border-radius:50%; background:var(--success); }
+  .mod-card.off .mod-name, .mod-card.off .mod-desc { color:var(--muted); }
+  .mod-card.off .mod-state i { background:var(--muted); }
+  .mod-open { padding:4px 10px; min-height:28px; font-size:12px; }
+  .mod-card.off .mod-open { visibility:hidden; }
+  .mod-empty { color:var(--muted); font-size:13px; }
   .module-row { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; margin-bottom:8px; border-radius:var(--r-ctl); transition:background-color var(--t1) var(--ease); }
   .module-row:hover { background:var(--surface2); }
 
@@ -120,7 +141,35 @@
   input:checked + .slider { background:var(--accent); border-color:var(--accent); }
   input:checked + .slider:before { transform:translateX(16px); background:#fff; }
 
+  .fform { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; margin-bottom:16px; }
+  .fform label.f { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--text2); }
+  .fform label.f small { color:var(--muted); font-size:12px; }
+  .fform input, .fform select { width:100%; }
+  .np-title { font-size:16px; font-weight:500; margin-bottom:4px; overflow-wrap:anywhere; }
+  .q-list { margin:12px 0 0; padding:0; list-style:none; font-size:13px; color:var(--text2); }
+  .q-list li { padding:6px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+  .inc-item { padding:10px 0; border-top:1px solid var(--line); font-size:13px; color:var(--text2); }
+  .inc-item strong { color:var(--text); font-weight:500; }
+  .ro-note { color:var(--muted); font-size:12px; margin:0 0 12px; }
   .perm-row { display:flex; gap:8px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  /* Menus déroulants à choix multiples */
+  .ms { position:relative; }
+  .ms > summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; padding:7px 12px; background:var(--bg); border:1px solid var(--line-hi); border-radius:var(--r-ctl); font-size:13px; line-height:20px; min-width:160px; }
+  .ms > summary::-webkit-details-marker { display:none; }
+  .ms > summary::after { content:""; width:6px; height:6px; border-right:1.5px solid var(--text2); border-bottom:1.5px solid var(--text2); transform:translateY(-2px) rotate(45deg); }
+  .ms[open] > summary { border-color:var(--accent); }
+  .ms > summary:hover { border-color:rgba(236,235,241,.26); }
+  .ms > summary:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
+  .ms-pop { position:absolute; z-index:30; top:calc(100% + 4px); left:0; width:max(100%,280px); max-width:min(360px,86vw); background:var(--surface2,var(--surface)); border:1px solid var(--line-hi); border-radius:var(--r-ctl); padding:8px; box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  .ms-pop input[type=search] { width:100%; margin-bottom:8px; }
+  .ms-list { max-height:240px; overflow:auto; }
+  .ms-list label { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; font-size:13px; cursor:pointer; }
+  .ms-list label:hover { background:var(--surface3); }
+  .ms-list .none { padding:6px 8px; color:var(--muted); font-size:12px; }
+  .ms-acts { display:flex; gap:8px; margin-bottom:8px; }
+  .ms-acts button { min-height:28px; padding:2px 10px; font-size:12px; background:transparent; border-color:var(--line-hi); color:var(--text2); }
+  .ms-acts button:hover { background:var(--surface3); color:var(--text); }
+  .grant-group { margin-top:16px; } .grant-group h4 { font-size:13px; font-weight:500; color:var(--text2); margin:0 0 8px; }
   .grant-list { margin-top:16px; }
   .grant-item { display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:var(--r-ctl); margin-bottom:8px; font-size:13px; }
   .grant-item button { margin-left:auto; min-height:28px; padding:2px 8px; font-size:12px; background:transparent; border-color:rgba(229,98,127,.4); color:var(--danger); }
@@ -203,18 +252,28 @@
   :focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 
   /* ── Page Infos ── */
-  .ov-head { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  .page-head { margin:0 0 24px; }
+  .page-head span { display:block; font-size:12px; line-height:16px; color:var(--muted); margin-bottom:4px; }
+  .page-head h2 { font-size:22px; line-height:28px; font-weight:500; letter-spacing:-.01em; }
+  .page-head + .section-title { margin-top:0; }
+  .ov-head { display:flex; align-items:center; justify-content:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
   .ov-head h2 { font-size:20px; line-height:28px; }
   .ov-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
   .seg { display:inline-flex; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-ctl); padding:2px; }
   .seg button { background:transparent; border:0; color:var(--text2); padding:4px 12px; border-radius:6px; cursor:pointer; line-height:20px; transition:background-color var(--t1) var(--ease),color var(--t1) var(--ease); }
   .seg button:hover { color:var(--text); }
   .seg button[aria-pressed="true"] { background:var(--surface3); color:var(--text); }
-  .ov-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:16px; align-items:start; }
+  /* Les cartes se répartissent sur la largeur disponible : elles passent à la ligne quand la place manque,
+     et celles d'une même ligne s'étirent pour ne laisser aucun vide, ni à droite ni en dessous. */
+  .ov-grid { display:flex; flex-wrap:wrap; gap:16px; align-items:stretch; }
+  /* Cartes sous le graphique : colonnes qui s'emboîtent, chaque carte garde sa hauteur, rien ne s'étire dans le vide */
+  .ov-masonry { flex:1 1 100%; columns:300px; column-gap:16px; }
+  .ov-masonry > .panel { display:inline-block; width:100%; margin:0 0 16px; break-inside:avoid; }
   .panel { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:16px; min-width:0; }
   .panel h3 { font-size:13px; line-height:20px; font-weight:500; color:var(--text2); margin:0 0 12px; display:flex; justify-content:space-between; gap:8px; }
   .panel h3 span { color:var(--muted); font-weight:400; }
-  .s2 { grid-column:span 2; } .s3 { grid-column:span 3; } .s4 { grid-column:span 4; } .s6 { grid-column:span 6; } .s8 { grid-column:span 8; } .s12 { grid-column:span 12; }
+  .s2  { flex:1 1 150px; } .s3 { flex:1.5 1 230px; } .s4 { flex:2 1 280px; }
+  .s6  { flex:3 1 400px; } .s8 { flex:4 1 520px; } .s12 { flex:1 1 100%; }
   .kpi .num { font-size:28px; line-height:32px; font-weight:500; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
   .kpi .lbl { font-size:12px; color:var(--text2); margin-top:4px; }
   .kpi .sub { font-size:12px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
@@ -252,8 +311,6 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
   .chip { font-size:11px; padding:2px 8px; border-radius:10px; background:var(--surface3); color:var(--text2); }
   .chip.off { opacity:.5; text-decoration:line-through; }
-  @media (max-width:1100px) { .s3, .s4 { grid-column:span 6; } .s8 { grid-column:span 12; } .s2 { grid-column:span 4; } }
-  @media (max-width:700px) { .s2, .s3, .s4, .s6, .s8 { grid-column:span 12; } .kpi.s2, .kpi.s3 { grid-column:span 6; } }
 </style>
 </head>
 <body>
@@ -307,11 +364,14 @@
       <div class="tab" data-tab="split">Split</div>
       <div class="tab" data-tab="calendar">Calendrier</div>
       <div class="tab" data-tab="streams">Alertes stream</div>
+      <div class="tab-group">Outils</div>
+      <div class="tab" data-tab="antiraid">Anti-raid</div>
+      <div class="tab" data-tab="music">Musique</div>
+      <div class="tab" data-tab="tempvoice">Vocaux temporaires</div>
     </div>
 
     <div id="tab-infos">
       <div class="ov-head">
-        <h2>Infos</h2>
         <div class="ov-tools">
           <div class="seg" role="group" aria-label="Période">
             <button data-days="1" aria-pressed="false">24 h</button><button data-days="7" aria-pressed="true">7 jours</button><button data-days="30" aria-pressed="false">30 jours</button><button data-days="90" aria-pressed="false">90 jours</button>
@@ -324,7 +384,6 @@
     </div>
 
     <div id="tab-stats" class="hidden">
-      <div class="section-title">Classement XP</div>
       <div class="rank-list" id="rankList"></div>
     </div>
 
@@ -395,7 +454,13 @@
       <button id="wcSaveBtn">Sauvegarder</button>
     </div>
 
-    <div id="tab-modules" class="hidden"><div id="moduleList"></div></div>
+    <div id="tab-modules" class="hidden">
+      <div class="mod-bar">
+        <div><div class="mod-count" id="modCount"></div><div class="mod-sub">Désactiver un module masque son onglet et coupe sa fonction sur le serveur.</div></div>
+        <input type="search" id="modFilter" placeholder="Filtrer les modules" aria-label="Filtrer les modules" autocomplete="off">
+      </div>
+      <div id="moduleList"></div>
+    </div>
 
     <div id="tab-tickets" class="hidden">
       <div class="tk-status-row">
@@ -448,17 +513,79 @@
     <div id="tab-perms" class="hidden">
       <section class="panel" id="accessBox" style="margin-bottom:20px">
         <h3>Accès au panel par rôle</h3>
-        <p class="muted" style="margin:6px 0 12px">Les administrateurs et les membres avec « Gérer le serveur » ont toujours accès. Coche les rôles qui peuvent aussi voir le panel. Ils n'accèdent ni aux permissions ni au Setup.</p>
-        <div id="accessRoles" class="grant-list"></div>
-        <button id="accessSave" type="button">Enregistrer l'accès</button>
+        <p class="muted" style="margin:6px 0 12px">Les administrateurs et les membres avec « Gérer le serveur » ont toujours accès. Choisis les rôles qui peuvent aussi voir le panel. Ils n'accèdent ni aux permissions ni au Setup.</p>
+        <div class="perm-row">
+          <details class="ms" id="msAccess"></details>
+          <button id="accessSave" type="button">Enregistrer l'accès</button>
+        </div>
       </section>
-      <div class="perm-row">
-        <select id="cmdSelect"></select>
-        <select id="targetType"><option value="user">Membre</option><option value="role">Rôle</option></select>
-        <select id="targetSelect"></select>
-        <button id="grantBtn">Autoriser</button>
-      </div>
-      <div class="grant-list" id="grantList"></div>
+      <section class="panel">
+        <h3>Autoriser une commande</h3>
+        <p class="muted" style="margin:6px 0 12px">Choisis une ou plusieurs commandes, puis les rôles et les membres à autoriser. Sans restriction, tout le monde peut utiliser la commande.</p>
+        <div class="perm-row">
+          <details class="ms" id="msCmds"></details>
+          <details class="ms" id="msRoles"></details>
+          <details class="ms" id="msMembers"></details>
+          <button id="grantBtn" type="button">Autoriser</button>
+        </div>
+        <div class="grant-list" id="grantList"></div>
+      </section>
+    </div>
+
+    <div id="tab-antiraid" class="hidden">
+      <div class="section-title">Anti-raid</div>
+      <p class="ro-note" id="arNote">Surveille les arrivées en masse sur le serveur. Par défaut, il prévient seulement.</p>
+      <section class="panel">
+        <div class="module-row"><span>Anti-raid activé</span><label class="switch"><input type="checkbox" id="arEnabled" aria-label="Anti-raid activé"><span class="slider"></span></label></div>
+        <div class="fform">
+          <label class="f">Arrivées avant alerte<input type="number" id="arCount" min="2" max="50"></label>
+          <label class="f">Fenêtre en secondes<input type="number" id="arWindow" min="3" max="120"></label>
+          <label class="f">Âge minimum du compte en jours<input type="number" id="arAge" min="0" max="365"><small>0 pour ne rien vérifier</small></label>
+          <label class="f">Réaction<select id="arAction">
+            <option value="alert">Alerte seulement</option><option value="timeout">Exclure temporairement</option>
+            <option value="kick">Expulser</option><option value="ban">Bannir</option></select></label>
+          <label class="f">Durée de l'exclusion en minutes<input type="number" id="arTimeout" min="1" max="10080"></label>
+          <label class="f">Salon des alertes<select id="arChannel"></select><small>Sans choix, le salon de logs du serveur est utilisé</small></label>
+          <label class="f">Rôle à mentionner<select id="arRole"></select></label>
+        </div>
+        <div class="perm-row"><button id="arSave">Sauvegarder</button><button class="secondary" id="arTest">Envoyer une alerte de test</button></div>
+      </section>
+      <div class="section-title">Derniers incidents</div>
+      <section class="panel" id="arIncidents"></section>
+    </div>
+
+    <div id="tab-music" class="hidden">
+      <div class="section-title">Lecture en cours</div>
+      <section class="panel" id="muNow"></section>
+      <div class="section-title">Réglages</div>
+      <section class="panel">
+        <div class="fform">
+          <label class="f">Rôle DJ<select id="muDj"></select><small>Sans rôle, tout le monde peut contrôler la musique</small></label>
+          <label class="f">Volume par défaut en %<input type="number" id="muVol" min="1" max="100"></label>
+          <label class="f">Taille maximale de la file<input type="number" id="muMax" min="1" max="500"></label>
+          <label class="f">Quitter un salon vide après (minutes)<input type="number" id="muLeave" min="1" max="60"></label>
+          <label class="f">Salon du message de statut<select id="muStatus"></select><small>Affiche le vocal, le titre, le temps écoulé et les boutons précédent, pause, suivant, stop</small></label>
+        </div>
+        <div class="module-row"><span>Annoncer chaque morceau dans le salon</span><label class="switch"><input type="checkbox" id="muAnnounce" aria-label="Annoncer chaque morceau"><span class="slider"></span></label></div>
+        <div class="perm-row"><button id="muSave">Sauvegarder</button></div>
+      </section>
+    </div>
+
+    <div id="tab-tempvoice" class="hidden">
+      <div class="section-title">Vocaux temporaires</div>
+      <p class="ro-note">Un membre qui rejoint le salon hub obtient son propre salon vocal, supprimé quand il se vide.</p>
+      <section class="panel">
+        <div class="module-row"><span>Vocaux temporaires activés</span><label class="switch"><input type="checkbox" id="tvEnabled" aria-label="Vocaux temporaires activés"><span class="slider"></span></label></div>
+        <div class="fform">
+          <label class="f">Salon hub<select id="tvHub"></select></label>
+          <label class="f">Catégorie des salons créés<select id="tvCat"></select></label>
+          <label class="f">Modèle de nom<input id="tvName" maxlength="60"><small>{user} est remplacé par le pseudo</small></label>
+          <label class="f">Limite de membres<input type="number" id="tvLimit" min="0" max="99"><small>0 pour aucune limite</small></label>
+        </div>
+        <div class="perm-row"><button id="tvSave">Sauvegarder</button></div>
+      </section>
+      <div class="section-title">Salons actifs</div>
+      <section class="panel" id="tvActive"></section>
     </div>
 
     <div id="tab-streams" class="hidden">

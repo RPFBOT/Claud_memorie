@@ -87,6 +87,34 @@ const CMDS = {
     '`/split voc`          → Gérer les salons vocaux du split (add, remove, list)',
     '`/split assign`       → Assigner un membre à un salon (set, remove, list, clear)',
   ],
+  '🛡️ Anti-raid': [
+    '`/antiraid statut`    → Voir les réglages et les derniers incidents',
+    '`/antiraid activer`   → Activer ou désactiver la surveillance',
+    '`/antiraid reglages`  → Seuil d\'arrivées, fenêtre, âge du compte, réaction',
+    '`/antiraid logs`      → Salon des alertes et rôle à mentionner',
+    '`/antiraid test`      → Envoyer une alerte de test',
+  ],
+  '🎵 Musique': [
+    '`/music play`         → Jouer un titre (nom, lien YouTube ou SoundCloud, playlist)',
+    '`/music pause`        → Mettre en pause (`/music resume` pour reprendre)',
+    '`/music skip`         → Passer au titre suivant',
+    '`/music precedent`    → Revenir au titre précédent',
+    '`/music stop`         → Arrêter, vider la file et quitter',
+    '`/music queue`        → Voir la file d\'attente',
+    '`/music nowplaying`   → Voir le titre en cours',
+    '`/music volume`       → Régler le volume (1 à 100)',
+    '`/music loop`         → Répéter le titre ou la file',
+    '`/music shuffle`      → Mélanger la file',
+    '`/music remove`       → Retirer un titre de la file',
+    '`/music reglages`     → [Admin] Rôle DJ, volume, file, salon du message de statut',
+  ],
+  '🔊 Vocaux temporaires': [
+    '`/vocal nom`          → Renommer ton vocal temporaire',
+    '`/vocal limite`       → Limiter le nombre de membres',
+    '`/vocal verrouiller`  → Fermer ton vocal aux autres (`/vocal deverrouiller` pour rouvrir)',
+    '`/vocal config`       → [Admin] statut, activer, hub, categorie, modele, limitedefaut',
+    '*Les réponses du bot sont toujours privées. Les droits par commande ou sous-commande se règlent dans Permissions sur le site.*',
+  ],
 };
 
 const data = new SlashCommandBuilder()
@@ -104,6 +132,9 @@ const data = new SlashCommandBuilder()
     { name: '📊 Sondages',    value: 'polls' },
     { name: '🎮 Fun',         value: 'fun'   },
     { name: '💥 Split',         value: 'split'   },
+    { name: '🛡️ Anti-raid',     value: 'antiraid' },
+    { name: '🎵 Musique',       value: 'music'   },
+    { name: '🔊 Vocaux temporaires', value: 'vocal' },
   ));
 
 async function execute(interaction) {
@@ -125,7 +156,7 @@ async function execute(interaction) {
     });
   }
 
-  const MAP = { admin: '⚙️ Admin', mod: '🔨 Modération', ticket: '🎫 Ticket', stream: '📡 Streams', rr: '🎭 Rôles réaction', calen: '📅 Calendrier' , xp: '⭐ Leveling', gw: '🎉 Giveaway', polls: '📊 Sondages & Info', fun: '🎮 Fun', split: '💥 Split' };
+  const MAP = { admin: '⚙️ Admin', mod: '🔨 Modération', ticket: '🎫 Ticket', stream: '📡 Streams', rr: '🎭 Rôles réaction', calen: '📅 Calendrier' , xp: '⭐ Leveling', gw: '🎉 Giveaway', polls: '📊 Sondages & Info', fun: '🎮 Fun', split: '💥 Split', antiraid: '🛡️ Anti-raid', music: '🎵 Musique', vocal: '🔊 Vocaux temporaires' };
   const key = MAP[cat];
   await interaction.reply({
     embeds: [embed({

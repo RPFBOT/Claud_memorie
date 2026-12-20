@@ -329,3 +329,10 @@ Ce README définit les règles que tu dois respecter.
 
 Ta mission est de faire évoluer le projet sans perdre son historique, son contexte ou ses décisions.
 
+
+---
+
+## Backups
+
+Avant chaque changement, l'ancienne version est sauvegardée dans `BACKUPS/` (voir `BACKUPS/INDEX.md`).
+Scripts : `tools/backup.sh` et `tools/sync.sh`. Détails : `MEMORY/KNOWLEDGE/backup_system.md`.

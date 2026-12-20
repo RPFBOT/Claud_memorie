@@ -8,7 +8,7 @@ function setStatus(msg, isError) {
   el.style.color = isError ? '#ed4245' : '#a29db2';
 }
 
-const API_BASE_URL = 'https://rpf-bot.duckdns.org:8443'; // adresse fixe de l'API
+const API_BASE_URL = location.origin; // le dashboard est servi par le bot : même adresse que l'API
 function apiBase() { return API_BASE_URL.replace(/\/$/, ''); }
 function authHeaders(json) {
   const h = { Authorization: `Bearer ${token}` };
@@ -108,6 +108,7 @@ async function showGuilds() {
 }
 
 let isAdminView = false;
+const ADMIN_ONLY_TABS = ['perms', 'setup', 'antiraid', 'music', 'tempvoice'];
 async function openGuild(id) {
   if (!ID_RE.test(String(id))) return setStatus('Identifiant de serveur invalide.', true);
   currentGuild = id;
@@ -121,17 +122,33 @@ async function openGuild(id) {
     $('#ghName').textContent = info.name;
 
     isAdminView = !!info.isAdmin;
-    document.querySelectorAll('.tab').forEach(t => { if (['perms', 'setup'].includes(t.dataset.tab)) t.classList.toggle('hidden', !isAdminView); });
+    document.querySelectorAll('.tab').forEach(t => { if (ADMIN_ONLY_TABS.includes(t.dataset.tab)) t.classList.toggle('hidden', !isAdminView); });
     document.querySelectorAll('.tab')[0].click();
     loadModules();
     loadCommandsAndRoles();
   } catch (err) { setStatus('Échec : ' + err.message, true); }
 }
 
+// En-tête de chaque page : catégorie du menu au-dessus, nom de la page en titre
+(() => {
+  let group = '';
+  for (const el of document.querySelector('.tabs').children) {
+    if (el.classList.contains('tab-group')) { group = el.textContent.trim(); continue; }
+    const pane = document.getElementById('tab-' + el.dataset.tab);
+    if (!pane || pane.querySelector(':scope > .page-head')) continue;
+    const head = document.createElement('div');
+    head.className = 'page-head';
+    const cat = document.createElement('span'); cat.textContent = group;
+    const h = document.createElement('h2'); h.textContent = el.textContent.trim();
+    head.append(cat, h);
+    pane.prepend(head);
+  }
+})();
+
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
   t.classList.add('active');
-  ['infos', 'modules', 'perms', 'split', 'stats', 'modmail', 'logs', 'welcome', 'rr', 'setup', 'calendar', 'tickets', 'streams'].forEach(id => $('#tab-' + id).classList.toggle('hidden', id !== t.dataset.tab));
+  ['infos', 'modules', 'perms', 'split', 'stats', 'modmail', 'logs', 'welcome', 'rr', 'setup', 'calendar', 'tickets', 'streams', 'antiraid', 'music', 'tempvoice'].forEach(id => $('#tab-' + id).classList.toggle('hidden', id !== t.dataset.tab));
   if (t.dataset.tab === 'split' && !state.channels.length) loadSplitData();
   if (t.dataset.tab === 'stats') loadStats();
   if (t.dataset.tab === 'modmail') loadModmail();
@@ -142,6 +159,9 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   if (t.dataset.tab === 'calendar') loadCalendar();
   if (t.dataset.tab === 'tickets') loadTickets();
   if (t.dataset.tab === 'streams') loadStreams();
+  if (t.dataset.tab === 'antiraid') loadAntiraid();
+  if (t.dataset.tab === 'music') loadMusic();
+  if (t.dataset.tab === 'tempvoice') loadTempvoice();
   if (t.dataset.tab === 'infos') startOverview(); else stopOverview();
 });
 
@@ -309,14 +329,14 @@ async function loadStats() {
 }
 
 // ── Modules ───────────────────────────────────────────────────────────────
-const TAB_MODULE_MAP = { split: 'split', modmail: 'modmail', perms: 'perms', stats: 'stats', logs: 'logs', welcome: 'welcome', rr: 'reactionRoles', setup: 'setup', calendar: 'calendar', tickets: 'tickets' };
+const TAB_MODULE_MAP = { split: 'split', modmail: 'modmail', perms: 'perms', stats: 'stats', logs: 'logs', welcome: 'welcome', rr: 'reactionRoles', setup: 'setup', calendar: 'calendar', tickets: 'tickets', antiraid: 'antiraid', music: 'music', tempvoice: 'tempvoice' };
 
 function applyModuleVisibility(modules) {
   const state = Object.fromEntries(modules.map(m => [m.key, m.enabled]));
   document.querySelectorAll('.tab').forEach(t => {
     const key = TAB_MODULE_MAP[t.dataset.tab];
     if (!key) return; // Infos et Modules restent toujours visibles
-    t.classList.toggle('hidden', state[key] === false);
+    t.classList.toggle('hidden', state[key] === false || (!isAdminView && ADMIN_ONLY_TABS.includes(t.dataset.tab)));
   });
   const active = document.querySelector('.tab.active');
   if (active && active.classList.contains('hidden')) {
@@ -324,90 +344,184 @@ function applyModuleVisibility(modules) {
   }
 }
 
+const MODULE_INFO = {
+  welcome:       { group: 'Communauté', desc: 'Message d\'accueil et rôle automatique pour les nouveaux membres', tab: 'welcome' },
+  stats:         { group: 'Communauté', desc: 'Classement XP du serveur', tab: 'stats' },
+  leveling:      { group: 'Communauté', desc: 'XP et niveaux gagnés en discutant' },
+  giveaway:      { group: 'Communauté', desc: 'Concours avec tirage au sort' },
+  polls:         { group: 'Communauté', desc: 'Sondages interactifs' },
+  reactionRoles: { group: 'Communauté', desc: 'Rôles donnés en cliquant sur une réaction', tab: 'rr' },
+  serverTag:     { group: 'Communauté', desc: 'Rôle lié au tag du serveur' },
+  calendar:      { group: 'Communauté', desc: 'Calendrier d\'événements et anniversaires', tab: 'calendar' },
+  streams:       { group: 'Communauté', desc: 'Alertes quand une chaîne YouTube, Twitch ou Kick démarre un direct ou sort une vidéo', tab: 'streams' },
+  aiChat:        { group: 'Communauté', desc: 'Assistant IA avec la commande /ia' },
+  tickets:       { group: 'Support', desc: 'Tickets ouverts depuis un panel dans le serveur', tab: 'tickets' },
+  modmail:       { group: 'Support', desc: 'Tickets par message privé avec le bot', tab: 'modmail' },
+  logs:          { group: 'Support', desc: 'Journal des événements du serveur dans un salon', tab: 'logs' },
+  automod:       { group: 'Sécurité et outils', desc: 'Modération automatique des messages' },
+  antiraid:      { group: 'Sécurité et outils', desc: 'Détecte les arrivées en masse et prévient le staff', tab: 'antiraid' },
+  perms:         { group: 'Sécurité et outils', desc: 'Réserver des commandes à des rôles ou des membres', tab: 'perms' },
+  setup:         { group: 'Sécurité et outils', desc: 'Création automatique de salons, catégories et rôles', tab: 'setup' },
+  split:         { group: 'Sécurité et outils', desc: 'Répartir les membres dans des salons vocaux', tab: 'split' },
+  music:         { group: 'Sécurité et outils', desc: 'Musique dans un salon vocal avec message de statut', tab: 'music' },
+  tempvoice:     { group: 'Sécurité et outils', desc: 'Un salon vocal par membre, supprimé quand il se vide', tab: 'tempvoice' },
+};
+const MODULE_GROUPS = ['Communauté', 'Support', 'Sécurité et outils', 'Autres'];
+let modulesState = [];
+
+function renderModules() {
+  const q = ($('#modFilter').value || '').trim().toLowerCase();
+  const on = modulesState.filter(m => m.enabled).length;
+  $('#modCount').textContent = `${on} module${on > 1 ? 's' : ''} actif${on > 1 ? 's' : ''} sur ${modulesState.length}`;
+  const html = MODULE_GROUPS.map(g => {
+    const all = modulesState.filter(m => (MODULE_INFO[m.key]?.group || 'Autres') === g);
+    const shown = all.filter(m => !q || (m.label + ' ' + (MODULE_INFO[m.key]?.desc || '')).toLowerCase().includes(q));
+    if (!shown.length) return '';
+    return `<section class="mod-group"><h3>${esc(g)} <span>${all.filter(m => m.enabled).length} / ${all.length} actifs</span></h3><div class="mod-grid">${shown.map(m => {
+      const info = MODULE_INFO[m.key] || {};
+      return `<div class="mod-card${m.enabled ? '' : ' off'}" data-card="${esc(m.key)}">
+        <div class="mod-top"><div><div class="mod-name">${esc(m.label)}</div><div class="mod-desc">${esc(info.desc || '')}</div></div>
+          <label class="switch"><input type="checkbox" data-key="${esc(m.key)}" aria-label="${esc(m.label)}" ${m.enabled ? 'checked' : ''}><span class="slider"></span></label></div>
+        <div class="mod-foot"><span class="mod-state"><i></i>${m.enabled ? 'Activé' : 'Désactivé'}</span>
+          ${info.tab ? `<button class="secondary mod-open" data-open="${esc(info.tab)}">Configurer</button>` : ''}</div>
+      </div>`;
+    }).join('')}</div></section>`;
+  }).join('');
+  $('#moduleList').innerHTML = html || '<p class="mod-empty">Aucun module ne correspond.</p>';
+  document.querySelectorAll('#moduleList [data-key]').forEach(el => el.onchange = async () => {
+    const m = modulesState.find(x => x.key === el.dataset.key);
+    try {
+      await api(`/api/guild/${enc(currentGuild)}/modules`, { method: 'POST', body: JSON.stringify({ key: el.dataset.key, enabled: el.checked }) });
+      m.enabled = el.checked;
+      setStatus(`${m.label} : ${el.checked ? 'activé' : 'désactivé'}.`);
+      applyModuleVisibility(modulesState);
+      renderModules();
+    } catch (err) { el.checked = !el.checked; setStatus('Échec : ' + err.message, true); }
+  });
+  document.querySelectorAll('#moduleList [data-open]').forEach(b => b.onclick = () => document.querySelector(`.tab[data-tab="${b.dataset.open}"]`)?.click());
+}
+$('#modFilter').oninput = renderModules;
+
 async function loadModules() {
   try {
-    const modules = await api(`/api/guild/${enc(currentGuild)}/modules`);
-    applyModuleVisibility(modules);
-    $('#moduleList').innerHTML = modules.map(m => `
-      <div class="module-row">
-        <span>${esc(m.label)}</span>
-        <label class="switch">
-          <input type="checkbox" data-key="${esc(m.key)}" ${m.enabled ? 'checked' : ''}>
-          <span class="slider"></span>
-        </label>
-      </div>`).join('');
-    document.querySelectorAll('[data-key]').forEach(el => el.onchange = async () => {
-      try {
-        await api(`/api/guild/${enc(currentGuild)}/modules`, {
-          method: 'POST', body: JSON.stringify({ key: el.dataset.key, enabled: el.checked }),
-        });
-        setStatus(`Module "${el.dataset.key}" ${el.checked ? 'activé' : 'désactivé'}.`);
-        loadModules(); // rafraîchit la visibilité des onglets immédiatement
-      } catch (err) { setStatus('Échec : ' + err.message, true); }
-    });
+    modulesState = await api(`/api/guild/${enc(currentGuild)}/modules`);
+    applyModuleVisibility(modulesState);
+    renderModules();
   } catch (err) { setStatus('Échec : ' + err.message, true); }
 }
 
 // ── Permissions ──────────────────────────────────────────────────────────
 let rolesCache = [], membersCache = [];
+// ── Menus déroulants à choix multiples ────────────────────────────────────
+const MS = {};
+function msInit(id, label, onChange) {
+  const root = $('#' + id);
+  MS[id] = { root, label, items: [], sel: new Set(), onChange };
+  root.innerHTML = `<summary></summary><div class="ms-pop">
+    <input type="search" placeholder="Rechercher" aria-label="Rechercher">
+    <div class="ms-acts"><button type="button" data-a="all">Tout</button><button type="button" data-a="none">Aucun</button></div>
+    <div class="ms-list" role="group"></div></div>`;
+  root.querySelector('input').oninput = () => msRender(id);
+  root.querySelectorAll('.ms-acts button').forEach(b => b.onclick = () => {
+    const m = MS[id];
+    const q = root.querySelector('input').value.trim().toLowerCase();
+    const shown = m.items.filter(x => !q || x.name.toLowerCase().includes(q));
+    shown.forEach(x => b.dataset.a === 'all' ? m.sel.add(x.id) : m.sel.delete(x.id));
+    msRender(id); m.onChange && m.onChange();
+  });
+  root.addEventListener('toggle', () => { if (root.open) { document.querySelectorAll('.ms[open]').forEach(o => { if (o !== root) o.open = false; }); root.querySelector('input').focus(); } });
+  msRender(id);
+}
+function msSet(id, items) {
+  const m = MS[id];
+  m.items = items.map(x => ({ id: String(x.id), name: String(x.name ?? x.username ?? x.id) }));
+  const ids = new Set(m.items.map(x => x.id));
+  m.sel = new Set([...m.sel].filter(v => ids.has(v)));
+  msRender(id);
+}
+function msSelect(id, values) { MS[id].sel = new Set(values.map(String)); msRender(id); }
+function msValues(id) { return [...MS[id].sel]; }
+function msRender(id) {
+  const m = MS[id];
+  const n = m.sel.size;
+  m.root.querySelector('summary').textContent = n ? `${m.label} · ${n}` : m.label;
+  const q = m.root.querySelector('input').value.trim().toLowerCase();
+  const shown = m.items.filter(x => !q || x.name.toLowerCase().includes(q));
+  const list = m.root.querySelector('.ms-list');
+  list.innerHTML = shown.map(x => `<label><input type="checkbox" value="${esc(x.id)}" ${m.sel.has(x.id) ? 'checked' : ''}> <span>${esc(x.name)}</span></label>`).join('') || '<div class="none">Aucun résultat</div>';
+  list.querySelectorAll('input').forEach(i => i.onchange = () => {
+    i.checked ? m.sel.add(i.value) : m.sel.delete(i.value);
+    m.root.querySelector('summary').textContent = m.sel.size ? `${m.label} · ${m.sel.size}` : m.label;
+    m.onChange && m.onChange();
+  });
+}
+document.addEventListener('click', e => document.querySelectorAll('.ms[open]').forEach(o => { if (!o.contains(e.target)) o.open = false; }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.ms[open]').forEach(o => { o.open = false; o.querySelector('summary').focus(); }); });
+
+async function ensureMembers() {
+  if (membersCache.length) return;
+  try { membersCache = (await api(`/api/guild/${enc(currentGuild)}/split/data`)).members || []; } catch (e) { membersCache = []; }
+}
+
 async function loadAccess() {
   const box = $('#accessBox');
   if (!isAdminView) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   try {
-    const [acc, roles] = await Promise.all([
-      api(`/api/guild/${enc(currentGuild)}/access`),
-      api(`/api/guild/${enc(currentGuild)}/roles`),
-    ]);
-    const on = new Set(acc.roleIds);
-    $('#accessRoles').innerHTML = roles.map(r => `<label class="grant" style="display:flex;gap:8px;align-items:center"><input type="checkbox" value="${esc(r.id)}" ${on.has(r.id) ? 'checked' : ''}> <span>${esc(r.name)}</span></label>`).join('') || '<p class="muted">Aucun rôle.</p>';
+    const acc = await api(`/api/guild/${enc(currentGuild)}/access`);
+    msSet('msAccess', rolesCache);
+    msSelect('msAccess', acc.roleIds);
   } catch (err) { setStatus('Échec : ' + err.message, true); }
 }
 $('#accessSave').onclick = async () => {
-  const roleIds = [...document.querySelectorAll('#accessRoles input:checked')].map(i => i.value);
   try {
-    await api(`/api/guild/${enc(currentGuild)}/access`, { method: 'POST', body: JSON.stringify({ roleIds }) });
+    await api(`/api/guild/${enc(currentGuild)}/access`, { method: 'POST', body: JSON.stringify({ roleIds: msValues('msAccess') }) });
     setStatus('Accès enregistré.');
   } catch (err) { setStatus('Échec : ' + err.message, true); }
 };
 
 async function loadCommandsAndRoles() {
+  if (!MS.msCmds) {
+    msInit('msAccess', 'Rôles autorisés');
+    msInit('msCmds', 'Commandes', loadGrants);
+    msInit('msRoles', 'Rôles');
+    msInit('msMembers', 'Membres');
+    $('#msMembers').addEventListener('toggle', async e => { if (e.target.open && !membersCache.length) { await ensureMembers(); msSet('msMembers', membersCache); } });
+  }
   try {
     const [cmds, roles] = await Promise.all([
       api(`/api/guild/${enc(currentGuild)}/commands`),
       api(`/api/guild/${enc(currentGuild)}/roles`),
     ]);
     rolesCache = roles;
-    $('#cmdSelect').innerHTML = cmds.map(c => `<option value="${esc(c.name)}">/${esc(c.name)}</option>`).join('');
-    updateTargetOptions();
-    loadGrants();
+    membersCache = [];
+    msSet('msCmds', cmds.map(c => ({ id: c.name, name: '/' + c.name })));
+    msSet('msRoles', roles);
+    msSet('msMembers', []);
+    if (isAdminView) loadGrants();
     loadAccess();
   } catch (err) { setStatus('Échec : ' + err.message, true); }
 }
-function updateTargetOptions() {
-  const isRole = $('#targetType').value === 'role';
-  const list = isRole ? rolesCache : membersCache;
-  $('#targetSelect').innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(x.name || x.username)}</option>`).join('');
-}
-$('#targetType').onchange = updateTargetOptions;
-$('#cmdSelect').onchange = loadGrants;
 
 async function loadGrants() {
-  const cmd = $('#cmdSelect').value;
-  if (!cmd) return;
+  const cmds = msValues('msCmds');
+  const box = $('#grantList');
+  if (!cmds.length) { box.innerHTML = '<p style="color:var(--muted);font-size:13px">Choisis une commande pour voir qui peut l\'utiliser.</p>'; return; }
   try {
-    const { users, roles } = await api(`/api/guild/${enc(currentGuild)}/permissions/${enc(cmd)}`);
-    const items = [
-      ...users.map(id => ({ id, isRole: false, label: membersCache.find(m => m.id === id)?.username || id })),
-      ...roles.map(id => ({ id, isRole: true, label: rolesCache.find(r => r.id === id)?.name || id })),
-    ];
-    $('#grantList').innerHTML = items.map(i => `
-      <div class="grant-item">${i.isRole ? 'Rôle' : 'Membre'} · ${esc(i.label)}
-        <button data-id="${esc(i.id)}" data-role="${i.isRole}">Retirer</button>
-      </div>`).join('') || '<p style="color:var(--muted);font-size:13px">Aucune restriction : tout le monde peut utiliser cette commande.</p>';
-    document.querySelectorAll('#grantList button').forEach(b => b.onclick = async () => {
+    const groups = await Promise.all(cmds.map(async cmd => ({ cmd, ...(await api(`/api/guild/${enc(currentGuild)}/permissions/${enc(cmd)}`)) })));
+    box.innerHTML = groups.map(g => {
+      const items = [
+        ...g.users.map(id => ({ id, isRole: false, label: membersCache.find(m => m.id === id)?.username || id })),
+        ...g.roles.map(id => ({ id, isRole: true, label: rolesCache.find(r => r.id === id)?.name || id })),
+      ];
+      return `<div class="grant-group"><h4>/${esc(g.cmd)}</h4>` + (items.map(i => `
+        <div class="grant-item">${i.isRole ? 'Rôle' : 'Membre'} · ${esc(i.label)}
+          <button data-cmd="${esc(g.cmd)}" data-id="${esc(i.id)}" data-role="${i.isRole}">Retirer</button>
+        </div>`).join('') || '<p style="color:var(--muted);font-size:13px">Aucune restriction : tout le monde peut utiliser cette commande.</p>') + '</div>';
+    }).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = async () => {
       try {
-        await api(`/api/guild/${enc(currentGuild)}/permissions/${enc(cmd)}/revoke`, {
+        await api(`/api/guild/${enc(currentGuild)}/permissions/${enc(b.dataset.cmd)}/revoke`, {
           method: 'POST', body: JSON.stringify({ targetId: b.dataset.id, isRole: b.dataset.role === 'true' }),
         });
         loadGrants();
@@ -417,17 +531,20 @@ async function loadGrants() {
 }
 
 $('#grantBtn').onclick = async () => {
-  const cmd = $('#cmdSelect').value;
-  const targetId = $('#targetSelect').value;
-  const isRole = $('#targetType').value === 'role';
-  if (!cmd || !targetId) return;
+  const cmds = msValues('msCmds');
+  const targets = [...msValues('msRoles').map(id => ({ id, isRole: true })), ...msValues('msMembers').map(id => ({ id, isRole: false }))];
+  if (!cmds.length || !targets.length) return setStatus('Choisis au moins une commande et un rôle ou un membre.', true);
+  if (cmds.length * targets.length > 100) return setStatus('Trop de combinaisons : 100 maximum à la fois.', true);
+  let done = 0;
   try {
-    await api(`/api/guild/${enc(currentGuild)}/permissions/${enc(cmd)}/grant`, {
-      method: 'POST', body: JSON.stringify({ targetId, isRole }),
-    });
+    for (const cmd of cmds) for (const t of targets) {
+      await api(`/api/guild/${enc(currentGuild)}/permissions/${enc(cmd)}/grant`, { method: 'POST', body: JSON.stringify({ targetId: t.id, isRole: t.isRole }) });
+      done++;
+    }
+    msSelect('msRoles', []); msSelect('msMembers', []);
     loadGrants();
-    setStatus('Accès mis à jour.');
-  } catch (err) { setStatus('Échec : ' + err.message, true); }
+    setStatus(`${done} autorisation${done > 1 ? 's' : ''} ajoutée${done > 1 ? 's' : ''}.`);
+  } catch (err) { setStatus(`Échec après ${done} ajout${done > 1 ? 's' : ''} : ${err.message}`, true); }
 };
 
 // ── Split ────────────────────────────────────────────────────────────────
@@ -439,7 +556,7 @@ async function loadSplitData() {
     state.members = membersCache = data.members;
     state.assignments = { ...(data.preset?.assignments || {}) };
     state.vocs = data.preset?.vocs?.length ? data.preset.vocs : data.channels.map(c => c.id);
-    updateTargetOptions();
+    if (MS.msMembers) msSet('msMembers', membersCache);
 
     $('#presetSelect').innerHTML = data.presets.map(p =>
       `<option value="${esc(p)}" ${p === data.active ? 'selected' : ''}>${esc(p)}</option>`).join('');
@@ -1319,6 +1436,116 @@ $('#stAddBtn').onclick = async () => {
 };
 
 
+// ── Anti-raid, musique, vocaux temporaires ───────────────────────────────
+const optList = (items, first, prefix = '') => `<option value="">${esc(first)}</option>` + items.map(i => `<option value="${esc(i.id)}">${esc(prefix + i.name)}</option>`).join('');
+const ACTION_LABELS = { alert: 'Alerte', timeout: 'Exclusion', kick: 'Expulsion', ban: 'Bannissement' };
+const fmtDur = s => s == null ? 'direct' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+async function loadAntiraid() {
+  try {
+    const d = await api(`/api/guild/${enc(currentGuild)}/antiraid`);
+    const c = d.config;
+    $('#arChannel').innerHTML = optList(d.channels, 'Salon de logs du serveur', '#');
+    $('#arRole').innerHTML = optList(d.roles, 'Aucune mention', '@');
+    $('#arEnabled').checked = !!c.enabled;
+    $('#arCount').value = c.joinCount; $('#arWindow').value = c.windowSec; $('#arAge').value = c.minAccountAgeDays;
+    $('#arAction').value = c.action; $('#arTimeout').value = c.timeoutMinutes;
+    $('#arChannel').value = c.logChannelId || ''; $('#arRole').value = c.pingRoleId || '';
+    const ro = !d.canEdit;
+    document.querySelectorAll('#tab-antiraid input, #tab-antiraid select, #arSave, #arTest').forEach(el => { el.disabled = ro; });
+    $('#arNote').textContent = ro ? 'Lecture seule : seuls les administrateurs du serveur peuvent modifier l\'anti-raid.' : 'Surveille les arrivées en masse sur le serveur. Par défaut, il prévient seulement.';
+    const inc = c.incidents || [];
+    $('#arIncidents').innerHTML = inc.length ? inc.map(i => `
+      <div class="inc-item"><strong>${esc(new Date(i.ts).toLocaleString('fr-FR'))}</strong> · ${esc(i.kind === 'young' ? 'compte récent' : String(i.count) + ' arrivées')} · ${esc(ACTION_LABELS[i.action] || i.action)}${i.names && i.names.length ? ' · ' + esc(i.names.slice(0, 5).join(', ')) : ''}</div>`).join('')
+      : '<p class="empty" style="margin:0">Aucun incident enregistré.</p>';
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+}
+$('#arSave').onclick = async () => {
+  try {
+    await api(`/api/guild/${enc(currentGuild)}/antiraid`, { method: 'POST', body: JSON.stringify({
+      enabled: $('#arEnabled').checked, joinCount: +$('#arCount').value, windowSec: +$('#arWindow').value,
+      minAccountAgeDays: +$('#arAge').value, action: $('#arAction').value, timeoutMinutes: +$('#arTimeout').value,
+      logChannelId: $('#arChannel').value, pingRoleId: $('#arRole').value,
+    }) });
+    setStatus('Anti-raid sauvegardé.'); loadAntiraid();
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+};
+$('#arTest').onclick = async () => {
+  try {
+    const r = await api(`/api/guild/${enc(currentGuild)}/antiraid/test`, { method: 'POST', body: '{}' });
+    setStatus(r.ok ? 'Alerte de test envoyée.' : 'Aucun salon de logs disponible pour envoyer le test.', !r.ok);
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+};
+
+function renderMusicNow(st) {
+  if (!st.current) { $('#muNow').innerHTML = '<p class="empty" style="margin:0">Rien n\'est en lecture. Lance /music play sur Discord.</p>'; return; }
+  const q = st.queue.map(t => `<li>${esc(t.title)} <span style="color:var(--muted)">· ${esc(fmtDur(t.duration))}</span></li>`).join('');
+  $('#muNow').innerHTML = `
+    <div class="np-title">${esc(st.current.title)}</div>
+    <div style="color:var(--text2);font-size:13px">${esc(st.current.author || '')} · ${esc(fmtDur(st.current.duration))}${st.paused ? ' · en pause' : ''} · ${esc(fmtDur(st.elapsed || 0))} écoulées · volume ${esc(String(st.volume))} % · boucle ${esc({ off: 'désactivée', track: 'morceau', queue: 'file' }[st.loop] || st.loop)}</div>
+    <div class="perm-row" style="margin:12px 0 0">
+      <button class="secondary" data-mc="previous">Précédent</button>
+      <button class="secondary" data-mc="${st.paused ? 'resume' : 'pause'}">${st.paused ? 'Reprendre' : 'Pause'}</button>
+      <button class="secondary" data-mc="skip">Passer</button>
+      <button class="secondary" data-mc="stop">Arrêter et vider</button>
+    </div>
+    ${q ? `<ul class="q-list">${q}</ul>` : ''}
+    ${st.queueLength > st.queue.length ? `<p class="ro-note" style="margin-top:8px">et ${esc(String(st.queueLength - st.queue.length))} de plus dans la file</p>` : ''}`;
+  document.querySelectorAll('#muNow [data-mc]').forEach(b => b.onclick = async () => {
+    try {
+      const r = await api(`/api/guild/${enc(currentGuild)}/music/control`, { method: 'POST', body: JSON.stringify({ action: b.dataset.mc }) });
+      renderMusicNow(r.state);
+    } catch (err) { setStatus('Échec : ' + err.message, true); }
+  });
+}
+async function loadMusic() {
+  try {
+    const d = await api(`/api/guild/${enc(currentGuild)}/music`);
+    const c = d.config;
+    $('#muDj').innerHTML = optList(d.roles, 'Tout le monde', '@');
+    $('#muDj').value = c.djRoleId || '';
+    $('#muStatus').innerHTML = optList(d.channels, 'Aucun message de statut', '#');
+    $('#muStatus').value = c.statusChannelId || '';
+    $('#muVol').value = c.defaultVolume; $('#muMax').value = c.maxQueue; $('#muLeave').value = c.leaveEmptyMinutes;
+    $('#muAnnounce').checked = !!c.announce;
+    renderMusicNow(d.state);
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+}
+$('#muSave').onclick = async () => {
+  try {
+    await api(`/api/guild/${enc(currentGuild)}/music`, { method: 'POST', body: JSON.stringify({
+      djRoleId: $('#muDj').value, defaultVolume: +$('#muVol').value, maxQueue: +$('#muMax').value,
+      leaveEmptyMinutes: +$('#muLeave').value, announce: $('#muAnnounce').checked, statusChannelId: $('#muStatus').value,
+    }) });
+    setStatus('Réglages musique sauvegardés.'); loadMusic();
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+};
+
+async function loadTempvoice() {
+  try {
+    const d = await api(`/api/guild/${enc(currentGuild)}/tempvoice`);
+    const c = d.config;
+    $('#tvHub').innerHTML = optList(d.voiceChannels, 'Aucun salon');
+    $('#tvCat').innerHTML = optList(d.categories, 'Aucune catégorie');
+    $('#tvEnabled').checked = !!c.enabled;
+    $('#tvHub').value = c.hubChannelId || ''; $('#tvCat').value = c.categoryId || '';
+    $('#tvName').value = c.nameTemplate; $('#tvLimit').value = c.userLimit;
+    $('#tvActive').innerHTML = d.active.length ? d.active.map(a => `
+      <div class="inc-item"><strong>${esc(a.name)}</strong> · ${esc(String(a.owner))} · ${esc(String(a.members))} connecté${a.members > 1 ? 's' : ''}</div>`).join('')
+      : '<p class="empty" style="margin:0">Aucun salon temporaire pour le moment.</p>';
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+}
+$('#tvSave').onclick = async () => {
+  try {
+    await api(`/api/guild/${enc(currentGuild)}/tempvoice`, { method: 'POST', body: JSON.stringify({
+      enabled: $('#tvEnabled').checked, hubChannelId: $('#tvHub').value, categoryId: $('#tvCat').value,
+      nameTemplate: $('#tvName').value, userLimit: +$('#tvLimit').value,
+    }) });
+    setStatus('Vocaux temporaires sauvegardés.'); loadTempvoice();
+  } catch (err) { setStatus('Échec : ' + err.message, true); }
+};
+
+
 // ── Page Infos : statistiques du bot et du serveur ───────────────────────
 let ovDays = 7, ovTimer = null, ovBusy = false;
 const nf = n => Number(n || 0).toLocaleString('fr-FR');
@@ -1391,33 +1618,39 @@ function renderOverview(o) {
     ${kpi('s2', nf(o.commands.total), 'Commandes utilisées', esc(periodLabel(o.days)))}
     ${kpi('s2', `${nf(o.bot.ping)} ms`, 'Ping du bot', `en ligne depuis ${esc(msHuman(o.bot.uptimeMs))}`)}
 
-    <div class="panel s8"><h3>Messages envoyés <span>${esc(o.days === 1 ? 'par heure, aujourd\'hui' : 'par jour')}</span></h3>
+    <div class="panel s12"><h3>Messages envoyés <span>${esc(o.days === 1 ? 'par heure, aujourd\'hui' : 'par jour')}</span></h3>
       ${svgLine(o.messages.series.labels, msgSeries, 230)}
       <div class="legend"><span>${nf(o.messages.total)} au total</span><span>${nf(o.messages.perDay)} par jour en moyenne</span><span>${esc(tracked)}</span></div></div>
-    <div class="panel s4"><h3>Top 3 XP <span>${nf(o.xp.members)} classés</span></h3>${podium}<div class="lst">${rest}</div></div>
+    <div class="ov-masonry">
+    <div class="panel"><h3>Top 3 XP <span>${nf(o.xp.members)} classés</span></h3>${podium}<div class="lst">${rest}</div></div>
 
-    <div class="panel s4"><h3>Heures de pointe <span>${o.messages.peakHour != null ? `pic à ${o.messages.peakHour} h` : ''}</span></h3>
+    <div class="panel"><h3>Heures de pointe <span>${o.messages.peakHour != null ? `pic à ${o.messages.peakHour} h` : ''}</span></h3>
       ${svgBars(hours.map((_, i) => `${i}h`), hours, o.messages.peakHour)}</div>
-    <div class="panel s4"><h3>Salons les plus actifs</h3>${hbars(o.messages.topChannels.map(c => ({ name: '#' + c.name, count: c.count })), 'Pas encore de données de messages.')}</div>
-    <div class="panel s4"><h3>Commandes les plus utilisées</h3>${hbars(o.commands.top.map(c => ({ name: '/' + c.name, count: c.count })), 'Aucune commande utilisée sur la période.')}</div>
+    <div class="panel"><h3>Salons les plus actifs</h3>${hbars(o.messages.topChannels.map(c => ({ name: '#' + c.name, count: c.count })), 'Pas encore de données de messages.')}</div>
+    <div class="panel"><h3>Commandes les plus utilisées</h3>${hbars(o.commands.top.map(c => ({ name: '/' + c.name, count: c.count })), 'Aucune commande utilisée sur la période.')}</div>
 
-    <div class="panel s6"><h3>Tickets <span>${esc(periodLabel(o.days))}</span></h3>
+    <div class="panel"><h3>Tickets <span>${esc(periodLabel(o.days))}</span></h3>
       ${kv([['Ouverts sur la période', nf(tk.opened)], ['Traités sur la période', nf(tk.closed)], ['Ouverts en ce moment', nf(tk.openNow)], ['Temps moyen de traitement', msHuman(tk.avgCloseMs)], ['Pris en charge par un membre du staff', tk.claimedPct == null ? '—' : tk.claimedPct + ' %'], ['Total depuis le début', nf(tk.total)], ['Tickets DM (ModMail) ouverts / fermés', `${nf(tk.modmail.opened)} / ${nf(tk.modmail.closed)}`], ['Tickets DM ouverts maintenant', nf(tk.modmail.openNow)]])}
       ${tk.series ? `<div style="margin-top:16px">${svgBars(o.messages.series.labels, tk.series.map(x => x.o), -1, 90, tk.series.map(x => x.c))}<div class="legend"><span><i style="background:var(--surface3)"></i>Ouverts</span><span><i style="background:var(--muted)"></i>Traités</span></div></div>` : ''}</div>
-    <div class="panel s3"><h3>Tickets par catégorie</h3>${hbars(tk.byCategory, 'Aucun ticket traité sur la période.')}</div>
-    <div class="panel s3"><h3>Staff le plus actif</h3>${hbars(tk.staff.map(s => ({ name: s.name, count: s.count })), 'Aucun ticket fermé sur la période.')}</div>
+    <div class="panel"><h3>Tickets par catégorie</h3>${hbars(tk.byCategory, 'Aucun ticket traité sur la période.')}</div>
+    <div class="panel"><h3>Staff le plus actif</h3>${hbars(tk.staff.map(s => ({ name: s.name, count: s.count })), 'Aucun ticket fermé sur la période.')}</div>
 
-    <div class="panel s6"><h3>Arrivées et départs <span>${esc(periodLabel(o.days))}</span></h3>
+    <div class="panel"><h3>Arrivées et départs <span>${esc(periodLabel(o.days))}</span></h3>
       ${o.messages.series.joins ? `${svgBars(o.messages.series.labels, o.messages.series.joins, -1, 110, o.messages.series.leaves)}<div class="legend"><span><i style="background:var(--surface3)"></i>Arrivées</span><span><i style="background:var(--muted)"></i>Départs</span></div>` : '<div class="empty">Choisis 7 jours ou plus pour voir l\'évolution jour par jour.</div>'}</div>
-    <div class="panel s6"><h3>Modération <span>${esc(periodLabel(o.days))}</span></h3>
+    <div class="panel"><h3>Modération <span>${esc(periodLabel(o.days))}</span></h3>
       ${kv([['Avertissements', nf(o.moderation.warnings)], ['dont AutoMod', nf(o.moderation.automod)], ['Bans', nf(o.moderation.bans)], ['Expulsions', nf(o.moderation.kicks)], ['Sourdines', nf(o.moderation.mutes)], ['Avertissements depuis le début', nf(o.moderation.warningsTotal)]])}
       ${o.moderation.topWarned.length ? `<div style="margin-top:12px"><div class="empty" style="margin-bottom:8px">Membres les plus avertis</div>${hbars(o.moderation.topWarned, '')}</div>` : ''}</div>
 
-    <div class="panel s4"><h3>Communauté</h3>${kv([['Giveaways en cours / total', `${nf(o.community.giveawaysActive)} / ${nf(o.community.giveawaysTotal)}`], ['Sondages en cours / total', `${nf(o.community.pollsActive)} / ${nf(o.community.pollsTotal)}`], ['Chaînes de stream suivies', `${nf(o.community.streams)} (${nf(o.community.streamsLive)} en direct)`], ['Anniversaires enregistrés', nf(o.community.birthdays)], ['Panels rôles réaction', nf(o.community.rrPanels)], ['Niveau moyen / max', `${o.xp.avgLevel} / ${nf(o.xp.maxLevel)}`], ['Messages comptés par l\'XP', nf(o.messages.allTimeTracked)]])}</div>
-    <div class="panel s4"><h3>Serveur</h3>${kv([['Nom', o.server.name], ['Propriétaire', o.server.owner], ['Créé le', new Date(o.server.createdAt).toLocaleDateString('fr-FR')], ['Salons texte / vocaux', `${nf(o.server.text)} / ${nf(o.server.voice)}`], ['Catégories', nf(o.server.categories)], ['Rôles', nf(o.server.roles)], ['Émojis', nf(o.server.emojis)], ['Boosts', `${nf(o.server.boosts)} (niveau ${nf(o.server.tier)})`]])}</div>
-    <div class="panel s4"><h3>Bot</h3>${kv([['Compte', o.bot.tag || '—'], ['Serveurs', nf(o.bot.guildCount)], ['Commandes', nf(o.bot.commandCount)], ['Mémoire utilisée', `${nf(o.bot.memoryMb)} Mo`], ['Node.js', o.bot.node], ['discord.js', o.bot.discordjs]])}
+    <div class="panel"><h3>Communauté</h3>${kv([['Giveaways en cours / total', `${nf(o.community.giveawaysActive)} / ${nf(o.community.giveawaysTotal)}`], ['Sondages en cours / total', `${nf(o.community.pollsActive)} / ${nf(o.community.pollsTotal)}`], ['Chaînes de stream suivies', `${nf(o.community.streams)} (${nf(o.community.streamsLive)} en direct)`], ['Anniversaires enregistrés', nf(o.community.birthdays)], ['Panels rôles réaction', nf(o.community.rrPanels)], ['Niveau moyen / max', `${o.xp.avgLevel} / ${nf(o.xp.maxLevel)}`], ['Messages comptés par l\'XP', nf(o.messages.allTimeTracked)]])}</div>
+    ${o.tools ? `
+    <div class="panel"><h3>Anti-raid <span>${o.tools.antiraid.enabled ? 'actif' : 'désactivé'}</span></h3>${kv([['Réaction', ACTION_LABELS[o.tools.antiraid.action] || o.tools.antiraid.action], ['Seuil', `${nf(o.tools.antiraid.joinCount)} arrivées en ${nf(o.tools.antiraid.windowSec)} s`], ['Incidents sur 24 h', nf(o.tools.antiraid.incidents24h)], ['Derniers incidents gardés', nf(o.tools.antiraid.incidentsTotal)]])}</div>
+    <div class="panel"><h3>Musique <span>${o.tools.music.playing ? (o.tools.music.paused ? 'en pause' : 'en lecture') : 'au repos'}</span></h3>${kv([['Titre en cours', o.tools.music.title || '—'], ['Titres en attente', nf(o.tools.music.queueLength)], ['Salon du statut', o.tools.music.statusChannel ? '#' + o.tools.music.statusChannel : 'aucun']])}</div>
+    <div class="panel"><h3>Vocaux temporaires <span>${o.tools.tempvoice.enabled ? 'actif' : 'désactivé'}</span></h3>${kv([['Salons actifs en ce moment', nf(o.tools.tempvoice.active)]])}</div>` : ''}
+    <div class="panel"><h3>Serveur</h3>${kv([['Nom', o.server.name], ['Propriétaire', o.server.owner], ['Créé le', new Date(o.server.createdAt).toLocaleDateString('fr-FR')], ['Salons texte / vocaux', `${nf(o.server.text)} / ${nf(o.server.voice)}`], ['Catégories', nf(o.server.categories)], ['Rôles', nf(o.server.roles)], ['Émojis', nf(o.server.emojis)], ['Boosts', `${nf(o.server.boosts)} (niveau ${nf(o.server.tier)})`]])}</div>
+    <div class="panel"><h3>Bot</h3>${kv([['Compte', o.bot.tag || '—'], ['Serveurs', nf(o.bot.guildCount)], ['Commandes', nf(o.bot.commandCount)], ['Mémoire utilisée', `${nf(o.bot.memoryMb)} Mo`], ['Node.js', o.bot.node], ['discord.js', o.bot.discordjs]])}
       <div class="chips">${o.bot.modules.map(m => `<span class="chip${m.enabled ? '' : ' off'}">${esc(m.label)}</span>`).join('')}</div></div>
 
+    </div>
     <div class="panel s12"><h3>Rapport hebdomadaire Discord <span>résumé de la semaine posté dans un salon</span></h3>
       <div class="perm-row">
         <select id="rpChannel" aria-label="Salon du rapport"><option value="">Désactivé</option>${o.reportChannels.map(c => `<option value="${esc(c.id)}">#${esc(c.name)}</option>`).join('')}</select>

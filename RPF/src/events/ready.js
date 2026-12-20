@@ -7,19 +7,17 @@ module.exports = {
   execute(client) {
     ok(`Connecté : ${client.user.tag}`);
     info(`Serveurs : ${client.guilds.cache.size}`);
+    require('../modules/tempvoice/handler').cleanup(client).catch(err => console.error('[Vocaux temporaires]', err.message));
 
-    const activities = [
-      { name: '/help • Aide de commande', type: ActivityType.Playing },
-      { name: `Dev en cours...`, type: ActivityType.Watching },
-      { name: '/setup • Configure ton serv', type: ActivityType.Listening },
-    ];
-
-    let i = 0;
-    const update = () => {
-      client.user.setPresence({ activities: [activities[i % activities.length]], status: 'online' });
-      i++;
+    // Présence fixe : « Joue à RPF.exe » avec « Dev en cours ... » en sous-texte.
+    // Discord n'affiche pas d'image d'activité pour un bot (texte seul).
+    // Si la ligne du dessous n'apparaît pas, remplace par : name: 'RPF.exe • Dev en cours ...'
+    const presence = {
+      activities: [{ name: 'RPF.exe', state: 'Dev en cours ...', type: ActivityType.Playing }],
+      status: 'online',
     };
-    update();
-    setInterval(update, 20_000);
+    client.user.setPresence(presence);
+    // Rappel périodique : Discord peut oublier la présence après une reconnexion
+    setInterval(() => client.user.setPresence(presence), 10 * 60_000).unref?.();
   },
 };

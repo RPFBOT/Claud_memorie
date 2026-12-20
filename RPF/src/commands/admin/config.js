@@ -18,6 +18,9 @@ const data = new SlashCommandBuilder()
       { name: '🎫 Tickets',   value: 'tickets'   },
       { name: '🎉 Giveaway',  value: 'giveaway'  },
       { name: '📊 Sondages',  value: 'polls'     },
+      { name: '🛡️ Anti-raid', value: 'antiraid'  },
+      { name: '🎵 Musique',   value: 'music'     },
+      { name: '🔊 Vocaux temporaires', value: 'tempvoice' },
     ))
     .addBooleanOption(o => o.setName('activer').setDescription('Activer ?').setRequired(true)))
   .addSubcommand(s => s

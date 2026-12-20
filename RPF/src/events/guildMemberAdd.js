@@ -6,6 +6,7 @@ module.exports = {
   name: 'guildMemberAdd',
   async execute(member, client) {
     require('../modules/analytics/store').inc(member.guild.id, 'j');
+    require('../modules/antiraid/detector').onJoin(member).catch(err => console.error('[Anti-raid]', err.message));
     const cfg = getConfig(member.guild.id);
 
     // Autorole

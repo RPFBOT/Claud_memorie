@@ -25,6 +25,20 @@
 ## Accès au panel et ajout du bot
 
 - Ajouter un bot à un serveur exige déjà la permission Discord « Gérer le serveur » : c'est Discord qui l'impose, le bot ne peut pas l'empêcher.
-- Accès au panel : propriétaire, Administrateur ou « Gérer le serveur », plus les rôles cochés dans Permissions > « Accès au panel par rôle » (10 maximum).
+- Accès au panel : propriétaire, Administrateur ou « Gérer le serveur », plus les rôles choisis dans Permissions > « Accès au panel par rôle » (10 maximum).
 - Les rôles autorisés n'ont pas accès aux permissions de commandes, à la gestion des accès ni au Setup (réservés aux vrais admins).
 - Optionnel : `BOT_ALLOWED_GUILDS=id1,id2` dans `.env`. Le bot quitte alors tout serveur absent de la liste.
+
+## Anti-raid, musique, vocaux temporaires
+
+- Anti-raid : réaction par défaut « alerte seulement ». Exclure, expulser ou bannir est un choix de l'admin (site ou `/antiraid`). Le bot a besoin des droits correspondants et ne touche pas aux membres au-dessus de lui. Les réglages du site sont réservés aux vrais admins.
+- Musique : le bot lance `yt-dlp` sans shell, avec les arguments après `--`, uniquement pour youtube.com, youtu.be, music.youtube.com et soundcloud.com, ou pour une recherche par nom. Prérequis serveur : `sudo apt install ffmpeg`, le binaire `yt-dlp` dans le PATH (ou `YTDLP_PATH` dans `.env`), puis `npm install`. Lire l'audio de YouTube va à l'encontre de ses conditions d'utilisation et peut casser à tout moment.
+- Vocaux temporaires : noms nettoyés (mentions et caractères de contrôle retirés), 5 s d'attente entre deux créations par membre, 50 salons temporaires au maximum par serveur, nettoyage des salons vides au démarrage.
+- Après mise à jour : `npm install`, puis `npm run deploy` pour enregistrer `/antiraid`, `/music` et `/vocal`, puis redémarrer le bot.
+
+## Réponses privées et permissions fines
+
+- Toute réponse à une commande slash est envoyée en privé (visible uniquement par l'auteur). Les messages publics (panels, sondages, alertes, message de statut musique) sont postés dans un salon, pas en réponse.
+- Permissions : on peut restreindre une commande entière (`/vocal`) ou une sous-commande (`/vocal config statut`, `/music reglages`). La règle la plus précise gagne. Les administrateurs passent toujours.
+- `/antiraid`, `/vocal config` et `/music reglages` n'ont plus de droit Discord par défaut : le bot vérifie « Gérer le serveur » ou une règle du panel qui autorise le membre.
+- Boutons du message de statut musique : il faut être dans le même vocal que le bot, et avoir le rôle DJ s'il est défini.
